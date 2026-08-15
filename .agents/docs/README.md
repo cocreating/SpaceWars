@@ -2,6 +2,8 @@
 
 Arcade espacial 2D construido con Vite, JavaScript y Canvas. No utiliza React ni frameworks CSS. El objetivo es sobrevivir a sectores progresivos, mantener el combo, mejorar la nave y derrotar un comandante al final de cada misión.
 
+Repositorio oficial: [github.com/cocreating/SpaceWars](https://github.com/cocreating/SpaceWars)
+
 ## Puesta en marcha
 
 ```bash
