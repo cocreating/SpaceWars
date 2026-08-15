@@ -32,8 +32,12 @@
         <div class="menu-actions">
           <button id="continue-btn" class="primary-btn hidden"><span>CONTINUAR PARTIDA</span><b>▶</b></button>
           <button id="start-btn" class="primary-btn"><span>NUEVA INCURSIÓN</span><b>↗</b></button>
-          <button id="saves-btn" class="secondary-btn">PARTIDAS GUARDADAS <b>03</b></button>
         </div>
+        <nav class="command-nav" aria-label="Centro de mando">
+          <button id="hangar-btn" class="secondary-btn">HANGAR</button>
+          <button id="saves-btn" class="secondary-btn">PARTIDAS <b>03</b></button>
+          <button id="options-btn" class="secondary-btn">OPCIONES</button>
+        </nav>
         <div class="controls-grid">
           <div><kbd>SPACE</kbd><span>INICIAR</span></div>
           <div><kbd>W / ↑</kbd><span>ACELERAR</span></div>
@@ -46,6 +50,102 @@
           <div><kbd>F</kbd><span>PANTALLA</span></div>
         </div>
         <p class="best">MEJOR REGISTRO <strong id="best-score">000000</strong></p>
+      </section>
+
+      <section id="new-run-screen" class="screen command-screen">
+        <div class="eyebrow"><i></i> CONFIGURACIÓN DE INCURSIÓN</div>
+        <h2>NUEVA <span>MISIÓN</span></h2>
+        <div class="run-config">
+          <fieldset id="mode-picker">
+            <legend>MODO</legend>
+            <label><input type="radio" name="run-mode" value="campaign" checked /><span><b>CAMPAÑA</b><small>Progresión, mejoras y guardados.</small></span></label>
+            <label><input type="radio" name="run-mode" value="survival" /><span><b>SUPERVIVENCIA</b><small>Más contactos y escalado acelerado.</small></span></label>
+            <label><input type="radio" name="run-mode" value="bossrush" /><span><b>BOSS RUSH</b><small>Solo comandantes, recursos limitados.</small></span></label>
+          </fieldset>
+          <fieldset id="difficulty-picker">
+            <legend>DIFICULTAD</legend>
+            <label><input type="radio" name="difficulty" value="cadet" /><span><b>CADETE</b><small>Asistencia y recuperación generosa.</small></span></label>
+            <label><input type="radio" name="difficulty" value="pilot" checked /><span><b>PILOTO</b><small>Experiencia equilibrada.</small></span></label>
+            <label><input type="radio" name="difficulty" value="ace" /><span><b>AS</b><small>IA rápida, letal y mejor puntuación.</small></span></label>
+          </fieldset>
+        </div>
+        <div class="screen-actions"><button id="launch-run-btn" class="primary-btn"><span>INICIAR INCURSIÓN</span><b>▶</b></button><button data-back-menu class="secondary-btn">← VOLVER</button></div>
+      </section>
+
+      <section id="hangar-screen" class="screen command-screen hangar-screen">
+        <div class="hangar-layout">
+          <div class="hangar-visual" aria-label="Nave Titan de perfil">
+            <div class="hangar-orbit"></div><div class="hangar-ship"><i></i><b></b><span></span></div>
+            <p>TITAN // INTERCEPTOR VECTORIAL</p>
+          </div>
+          <div class="hangar-data">
+            <div class="eyebrow"><i></i> BAHÍA DE INGENIERÍA</div>
+            <h2>HANGAR <span>TITAN</span></h2>
+            <div class="hangar-stats">
+              <article><small>CASCO</small><strong id="hangar-hull">100</strong></article>
+              <article><small>NÚCLEO</small><strong id="hangar-energy">100</strong></article>
+              <article><small>CAÑONES</small><strong id="hangar-cannons">02</strong></article>
+              <article><small>DAÑO</small><strong id="hangar-damage">18</strong></article>
+            </div>
+            <div class="pilot-archive">
+              <h3>ARCHIVO DEL PILOTO</h3>
+              <p><span>INCURSIONES</span><b id="profile-runs">0</b></p><p><span>BAJAS TOTALES</span><b id="profile-kills">0</b></p>
+              <p><span>COMANDANTES</span><b id="profile-bosses">0</b></p><p><span>MEJOR SECTOR</span><b id="profile-sector">0</b></p>
+            </div>
+            <button data-back-menu class="secondary-btn">← CENTRO DE MANDO</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="options-screen" class="screen command-screen options-screen">
+        <div class="eyebrow"><i></i> SISTEMAS DE CABINA</div>
+        <h2>OPCIONES <span>DE JUEGO</span></h2>
+        <div class="options-grid">
+          <label><span>VOLUMEN <output id="volume-output">80%</output></span><input id="setting-volume" type="range" min="0" max="1" step="0.05" /></label>
+          <label><span>VIBRACIÓN <output id="shake-output">80%</output></span><input id="setting-shake" type="range" min="0" max="1" step="0.05" /></label>
+          <label><span>PARTÍCULAS <output id="particles-output">100%</output></span><input id="setting-particles" type="range" min="0.25" max="1.5" step="0.25" /></label>
+          <label><span>FLASHES <output id="flashes-output">75%</output></span><input id="setting-flashes" type="range" min="0" max="1" step="0.05" /></label>
+          <label><span>AYUDA DE APUNTADO <output id="aim-output">12%</output></span><input id="setting-aim" type="range" min="0" max="0.35" step="0.01" /></label>
+          <label><span>HUD</span><select id="setting-hud"><option value="full">COMPLETO</option><option value="compact">COMPACTO</option><option value="minimal">MÍNIMO</option></select></label>
+          <label class="toggle-row"><span>DISPARO AUTOMÁTICO</span><input id="setting-autofire" type="checkbox" /></label>
+          <label class="toggle-row"><span>INDICADORES EXTERNOS</span><input id="setting-indicators" type="checkbox" /></label>
+          <label class="toggle-row"><span>REDUCIR MOVIMIENTO</span><input id="setting-motion" type="checkbox" /></label>
+        </div>
+        <button id="close-options-btn" class="secondary-btn">← APLICAR Y VOLVER</button>
+      </section>
+
+      <section id="pause-screen" class="screen pause-screen">
+        <div class="eyebrow"><i></i> SIMULACIÓN SUSPENDIDA</div>
+        <h2>JUEGO <span>EN PAUSA</span></h2>
+        <div class="pause-actions">
+          <button id="resume-btn" class="primary-btn"><span>REANUDAR</span><b>▶</b></button>
+          <button id="pause-save-btn" class="secondary-btn">GUARDAR PARTIDA</button>
+          <button id="pause-options-btn" class="secondary-btn">OPCIONES</button>
+          <button id="restart-sector-btn" class="secondary-btn">REINICIAR SECTOR</button>
+          <button id="abandon-btn" class="secondary-btn danger-btn">ABANDONAR AL MENÚ</button>
+        </div>
+      </section>
+
+      <section id="report-screen" class="screen report-screen">
+        <div class="eyebrow"><i></i> TELEMETRÍA CONFIRMADA</div>
+        <h2>MISIÓN <span>CUMPLIDA</span></h2>
+        <p id="report-boss" class="report-boss">COMANDANTE NEUTRALIZADO</p>
+        <div class="report-grid">
+          <article><small>TIEMPO</small><strong id="report-time">00:00</strong></article>
+          <article><small>PRECISIÓN</small><strong id="report-accuracy">0%</strong></article>
+          <article><small>DAÑO RECIBIDO</small><strong id="report-damage">0</strong></article>
+          <article><small>BAJAS</small><strong id="report-kills">0</strong></article>
+          <article><small>CADENA MÁX.</small><strong id="report-combo">x1.0</strong></article>
+          <article class="bonus"><small>BONIFICACIÓN</small><strong id="report-bonus">+0</strong></article>
+        </div>
+        <button id="continue-report-btn" class="primary-btn"><span>CONTINUAR</span><b>↗</b></button>
+      </section>
+
+      <section id="confirm-screen" class="screen confirm-screen">
+        <div class="eyebrow danger"><i></i> CONFIRMACIÓN REQUERIDA</div>
+        <h2>ABANDONAR <span>INCURSIÓN</span></h2>
+        <p>El progreso no guardado de este sector se perderá.</p>
+        <div class="screen-actions"><button id="confirm-abandon-btn" class="primary-btn"><span>ABANDONAR</span><b>×</b></button><button id="cancel-abandon-btn" class="secondary-btn">CANCELAR</button></div>
       </section>
 
       <section id="upgrade-screen" class="screen upgrade-screen">
@@ -76,7 +176,7 @@
 
       <button id="pause-btn" class="icon-btn hidden" aria-label="Pausar">Ⅱ</button>
       <button id="save-btn" class="save-game-btn hidden" aria-label="Guardar partida">GUARDAR ◇</button>
-      <div id="pause-label" class="pause-label hidden">PAUSA<br /><small>PULSA P PARA CONTINUAR</small></div>
+      <div id="pause-label" class="pause-label hidden"></div>
       <div id="toast" class="toast"></div>
       <div class="vignette"></div>
     </main>

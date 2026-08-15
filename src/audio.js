@@ -1,5 +1,5 @@
 export class AudioSystem {
-  constructor() { this.ctx = null; this.enabled = true; }
+  constructor() { this.ctx = null; this.enabled = true; this.volume = 0.8; }
   init() {
     if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -12,7 +12,7 @@ export class AudioSystem {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), now + duration);
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(volume * this.volume, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now); osc.stop(now + duration);

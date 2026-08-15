@@ -1,9 +1,10 @@
 import './style.css';
 import { SpaceWarsGame } from './game.js';
 import { SaveSystem } from './save-system.js';
+import { loadProfile, loadSettings, saveProfile, saveSettings } from './preferences.js';
 
 const $ = selector => document.querySelector(selector);
-const screens = ['#start-screen', '#upgrade-screen', '#gameover-screen', '#save-screen'];
+const screens = ['#start-screen', '#new-run-screen', '#hangar-screen', '#options-screen', '#pause-screen', '#report-screen', '#confirm-screen', '#upgrade-screen', '#gameover-screen', '#save-screen'];
 
 const ui = {
   hideScreens() { screens.forEach(id => { $(id).classList.remove('visible'); $(id).classList.add('hidden'); }); },
@@ -22,6 +23,29 @@ const ui = {
     $('#pause-btn').classList.remove('hidden');
     $('#save-btn').classList.remove('hidden');
     $('#pause-label').classList.add('hidden');
+  },
+  showScreen(selector) {
+    this.hideScreens();
+    $('#hud').classList.add('hidden');
+    $('#pause-btn').classList.add('hidden');
+    $('#save-btn').classList.add('hidden');
+    const screen = $(selector);
+    screen.classList.remove('hidden');
+    screen.classList.add('visible');
+    requestAnimationFrame(() => (screen.querySelector('.primary-btn:not(:disabled)') || screen.querySelector('button:not(:disabled), input, select'))?.focus());
+  },
+  showPause() { this.showScreen('#pause-screen'); },
+  showMissionReport(report) {
+    const minutes = Math.floor(report.time / 60);
+    const seconds = Math.floor(report.time % 60);
+    $('#report-time').textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    $('#report-accuracy').textContent = `${Math.round(report.accuracy * 100)}%`;
+    $('#report-damage').textContent = Math.round(report.damageTaken);
+    $('#report-kills').textContent = report.kills;
+    $('#report-combo').textContent = `x${report.maxCombo.toFixed(1)}`;
+    $('#report-bonus').textContent = `+${report.bonus.toLocaleString('es-ES')}`;
+    $('#report-boss').textContent = `${report.boss} NEUTRALIZADO // ${report.difficulty}`;
+    this.showScreen('#report-screen');
   },
   showUpgrades(choices, choose) {
     this.hideScreens();
@@ -104,8 +128,9 @@ const ui = {
     $('#nova-indicator').classList.toggle('ready', data.nova >= 1);
   },
   setPaused(paused) {
-    $('#pause-label').classList.toggle('hidden', !paused);
     $('#pause-btn').textContent = paused ? '▶' : 'Ⅱ';
+    if (paused) this.showPause();
+    else this.showGame();
   },
   toast(message) {
     const toast = $('#toast');
@@ -118,8 +143,82 @@ const ui = {
 
 const saves = new SaveSystem();
 const game = new SpaceWarsGame($('#game'), ui);
+let settings = loadSettings();
+let profile = loadProfile();
 let activeSlot = null;
 let saveScreenReturn = 'menu';
+let optionsReturn = 'menu';
+
+function applySettings() {
+  game.applySettings(settings);
+  document.body.dataset.hud = settings.hudMode;
+  document.body.classList.toggle('reduced-motion', settings.reducedMotion);
+  saveSettings(settings);
+}
+
+function syncSettingsForm() {
+  const controls = {
+    '#setting-volume': settings.masterVolume, '#setting-shake': settings.shake,
+    '#setting-particles': settings.particles, '#setting-flashes': settings.flashes,
+    '#setting-aim': settings.aimAssist, '#setting-hud': settings.hudMode,
+    '#setting-autofire': settings.autoFire, '#setting-indicators': settings.offscreenIndicators,
+    '#setting-motion': settings.reducedMotion,
+  };
+  Object.entries(controls).forEach(([selector, value]) => { const input = $(selector); if (input.type === 'checkbox') input.checked = value; else input.value = value; });
+  $('#volume-output').value = `${Math.round(settings.masterVolume * 100)}%`;
+  $('#shake-output').value = `${Math.round(settings.shake * 100)}%`;
+  $('#particles-output').value = `${Math.round(settings.particles * 100)}%`;
+  $('#flashes-output').value = `${Math.round(settings.flashes * 100)}%`;
+  $('#aim-output').value = `${Math.round(settings.aimAssist * 100)}%`;
+}
+
+function readSettingsForm() {
+  settings = {
+    ...settings,
+    masterVolume: Number($('#setting-volume').value), shake: Number($('#setting-shake').value),
+    particles: Number($('#setting-particles').value), flashes: Number($('#setting-flashes').value),
+    aimAssist: Number($('#setting-aim').value), hudMode: $('#setting-hud').value,
+    autoFire: $('#setting-autofire').checked, offscreenIndicators: $('#setting-indicators').checked,
+    reducedMotion: $('#setting-motion').checked,
+  };
+  syncSettingsForm();
+  applySettings();
+}
+
+function openOptions(returnTo = 'menu') {
+  optionsReturn = returnTo;
+  game.modalOpen = returnTo === 'pause';
+  syncSettingsForm();
+  ui.showScreen('#options-screen');
+}
+
+function closeOptions() {
+  readSettingsForm();
+  game.modalOpen = false;
+  if (optionsReturn === 'pause') ui.showPause();
+  else ui.showMenu();
+}
+
+function updateProfile(partial = {}) {
+  profile = { ...profile, ...partial };
+  saveProfile(profile);
+}
+
+function showHangar() {
+  const latest = saves.load(saves.latestIndex())?.data;
+  const player = latest?.player || {};
+  $('#hangar-hull').textContent = Math.round(player.maxHealth || 100);
+  $('#hangar-energy').textContent = Math.round(player.maxEnergy || 100);
+  $('#hangar-cannons').textContent = String(player.projectiles || 2).padStart(2, '0');
+  $('#hangar-damage').textContent = Math.round(player.damage || 18);
+  $('#profile-runs').textContent = profile.runs;
+  $('#profile-kills').textContent = profile.totalKills;
+  $('#profile-bosses').textContent = profile.bosses;
+  $('#profile-sector').textContent = profile.bestSector;
+  ui.showScreen('#hangar-screen');
+}
+
+applySettings();
 
 function refreshContinue() {
   const latest = saves.latestIndex();
@@ -142,6 +241,8 @@ function closeSaveScreen() {
   game.modalOpen = false;
   if (saveScreenReturn === 'checkpoint') {
     game.resumeFromCheckpoint();
+  } else if (saveScreenReturn === 'pause') {
+    ui.showPause();
   } else if (saveScreenReturn === 'game') {
     if (game.mode === 'paused') game.togglePause();
     ui.showGame();
@@ -185,17 +286,36 @@ game.onCheckpoint = data => {
 };
 
 game.onMissionComplete = () => openSaveScreen('checkpoint', 'checkpoint');
+game.onMissionReport = report => {
+  updateProfile({
+    totalKills: profile.totalKills + report.kills,
+    bosses: profile.bosses + 1,
+    bestSector: Math.max(profile.bestSector, report.sector),
+    bestCombo: Math.max(profile.bestCombo, report.maxCombo),
+  });
+  ui.showMissionReport(report);
+};
 
-function startNewGame() {
+function startNewGame(options = {}) {
   activeSlot = null;
   game.activeSaveSlot = null;
-  game.start();
+  updateProfile({ runs: profile.runs + 1 });
+  game.start(options);
 }
 
-game.onStartRequest = startNewGame;
+function quickStart() {
+  const difficulty = document.querySelector('input[name="difficulty"]:checked')?.value || 'pilot';
+  const runMode = document.querySelector('input[name="run-mode"]:checked')?.value || 'campaign';
+  startNewGame({ difficulty, runMode });
+}
 
-$('#start-btn').addEventListener('click', startNewGame);
+game.onStartRequest = quickStart;
+
+$('#start-btn').addEventListener('click', () => ui.showScreen('#new-run-screen'));
+$('#launch-run-btn').addEventListener('click', quickStart);
 $('#continue-btn').addEventListener('click', () => loadSlot(saves.latestIndex()));
+$('#hangar-btn').addEventListener('click', showHangar);
+$('#options-btn').addEventListener('click', () => openOptions('menu'));
 $('#saves-btn').addEventListener('click', () => openSaveScreen('load', 'menu'));
 $('#close-saves-btn').addEventListener('click', closeSaveScreen);
 $('#restart-btn').addEventListener('click', () => {
@@ -207,6 +327,45 @@ $('#pause-btn').addEventListener('click', () => game.togglePause());
 $('#save-btn').addEventListener('click', () => {
   if (game.mode === 'playing') game.togglePause(true);
   openSaveScreen('save', 'game');
+});
+
+$('#resume-btn').addEventListener('click', () => game.togglePause());
+$('#pause-save-btn').addEventListener('click', () => openSaveScreen('save', 'pause'));
+$('#pause-options-btn').addEventListener('click', () => openOptions('pause'));
+$('#restart-sector-btn').addEventListener('click', () => {
+  const snapshot = game.getSaveData();
+  game.loadSave(snapshot);
+  ui.toast(`SECTOR ${String(game.wave).padStart(2, '0')} REINICIADO`);
+});
+$('#abandon-btn').addEventListener('click', () => { game.modalOpen = true; ui.showScreen('#confirm-screen'); });
+$('#cancel-abandon-btn').addEventListener('click', () => { game.modalOpen = false; ui.showPause(); });
+$('#confirm-abandon-btn').addEventListener('click', () => {
+  game.mode = 'menu'; game.paused = false; game.modalOpen = false; game.pointer.down = false; game.keys.clear();
+  ui.showMenu(); refreshContinue();
+});
+$('#continue-report-btn').addEventListener('click', () => game.continueAfterMissionReport());
+$('#close-options-btn').addEventListener('click', closeOptions);
+document.querySelectorAll('[data-back-menu]').forEach(button => button.addEventListener('click', () => ui.showMenu()));
+document.querySelectorAll('#options-screen input, #options-screen select').forEach(input => input.addEventListener('input', readSettingsForm));
+
+window.addEventListener('keydown', event => {
+  const visibleScreen = document.querySelector('.screen.visible:not(.hidden)');
+  if (!visibleScreen) return;
+  if (event.key === 'Escape') {
+    if (visibleScreen.id === 'pause-screen') game.togglePause();
+    else if (visibleScreen.id === 'options-screen') closeOptions();
+    else if (visibleScreen.id === 'save-screen') closeSaveScreen();
+    else if (visibleScreen.id === 'confirm-screen') { game.modalOpen = false; ui.showPause(); }
+    else if (!['start-screen', 'report-screen', 'upgrade-screen'].includes(visibleScreen.id)) ui.showMenu();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp'].includes(event.key) || visibleScreen.id === 'start-screen') return;
+  const focusable = [...visibleScreen.querySelectorAll('button:not(:disabled), input:not([type="range"]), select')].filter(element => element.offsetParent !== null);
+  if (!focusable.length) return;
+  event.preventDefault();
+  const current = focusable.indexOf(document.activeElement);
+  const direction = event.key === 'ArrowDown' ? 1 : -1;
+  focusable[(current + direction + focusable.length) % focusable.length].focus();
 });
 
 $('#best-score').textContent = String(Number(localStorage.getItem('spacewars-best') || 0)).padStart(6, '0');

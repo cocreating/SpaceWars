@@ -39,6 +39,14 @@ Original prompt: Usa este code como base (cambia o refactor lo que no necesites)
 - Corregida la transición visual entre mejoras y checkpoint para que las pantallas no se superpongan durante el fundido.
 - Creada documentación técnica en `.agents/docs/` sobre arquitectura, jugabilidad, guardado y desarrollo; añadida configuración inicial de exclusiones Git.
 - Build y suites dirigida/guardados superados. Checkpoint, guardado de fin de misión, continuación sin guardar e inicio con Space verificados; cliente Playwright estándar y capturas revisados sin errores.
+- Documentado y aprobado el roadmap de menús/jugabilidad en commit independiente `08b81d3` antes de modificar funcionalidad.
+- Rediseñado el menú como centro de mando con nueva incursión, hangar, partidas y opciones; añadida configuración previa con Campaña, Supervivencia, Boss Rush y dificultades Cadete/Piloto/As.
+- Implementada pausa completa con reanudar, guardar, opciones, reiniciar sector y abandono confirmado; navegación de pantallas mediante foco, flechas, Enter y Escape.
+- Añadidas opciones persistentes: volumen, vibración, partículas, flashes, ayuda de apuntado, disparo automático, indicadores externos, tres densidades de HUD y reducción de movimiento.
+- Integradas diferencias reales de dificultad y modo en población, escalado, velocidad/daño enemigo, proyectiles, recuperación y puntuación. Guardados antiguos siguen siendo compatibles y los nuevos conservan modo/dificultad.
+- Añadido informe entre comandante y mejora con tiempo, precisión, daño, bajas, combo y bonificación; `render_game_to_text` expone informe, modo, dificultad y opciones relevantes.
+- Creado hangar Titan con ficha técnica y archivo persistente del piloto. Añadida suite `verify-menus.mjs`.
+- Build y tres suites Playwright superados; cliente estándar validado y capturas de menú, configuración, hangar, opciones, pausa, informe y gameplay revisadas sin errores.
 
 ## Pendiente
 - Posibles extensiones futuras: control táctil y metaprogresión persistente.

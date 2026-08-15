@@ -14,6 +14,18 @@ await page.goto('http://localhost:5173', { waitUntil: 'networkidle' });
 await page.screenshot({ path: 'output/menu.png', fullPage: true });
 expect((await state()).mode === 'menu', 'El juego debe abrir en menú');
 
+await page.click('#hangar-btn');
+await page.waitForTimeout(650);
+expect(await page.locator('#hangar-screen.visible').isVisible(), 'El hangar no se abre desde el centro de mando');
+await page.screenshot({ path: 'output/hangar.png', fullPage: true });
+await page.click('#hangar-screen [data-back-menu]');
+await page.click('#start-btn');
+await page.waitForTimeout(650);
+expect(await page.locator('#new-run-screen.visible').isVisible(), 'Nueva incursión no abre la selección de modo y dificultad');
+expect(await page.locator('input[name="run-mode"]').count() === 3 && await page.locator('input[name="difficulty"]').count() === 3, 'Faltan modos o dificultades');
+await page.screenshot({ path: 'output/new-run.png', fullPage: true });
+await page.click('#new-run-screen [data-back-menu]');
+
 await page.keyboard.press('Space');
 await page.waitForTimeout(650);
 let current = await state();
@@ -125,7 +137,16 @@ expect(current.enemies.length === 0, 'Nova no destruye objetivos cercanos');
 await page.keyboard.press('p');
 await page.waitForTimeout(30);
 expect((await state()).mode === 'paused', 'P no pausa el juego');
-await page.keyboard.press('p');
+expect(await page.locator('#pause-screen.visible').isVisible(), 'La pausa no muestra sus acciones');
+await page.click('#pause-options-btn');
+await page.waitForTimeout(50);
+expect(await page.locator('#options-screen.visible').isVisible(), 'No se abren opciones desde pausa');
+await page.selectOption('#setting-hud', 'compact');
+expect(await page.evaluate(() => document.body.dataset.hud) === 'compact', 'El modo de HUD no se aplica en tiempo real');
+await page.selectOption('#setting-hud', 'full');
+await page.click('#close-options-btn');
+expect(await page.locator('#pause-screen.visible').isVisible(), 'Cerrar opciones no regresa a la pausa');
+await page.click('#resume-btn');
 expect((await state()).mode === 'playing', 'P no reanuda el juego');
 
 await page.evaluate(() => {
@@ -175,7 +196,14 @@ await page.evaluate(() => {
   g.bossSpawned = true; g.bossDefeated = true; g.waveTransition = 1.24; g.waveBanner = 0;
 });
 await page.waitForTimeout(80);
-expect((await state()).mode === 'upgrade', 'No aparece la selección de mejora al completar sector 2');
+expect((await state()).mode === 'report', 'No aparece el informe al completar sector 2');
+expect(await page.locator('#report-screen.visible').isVisible(), 'El informe de misión no es visible');
+expect((await state()).missionReport?.boss, 'El informe no expone telemetría del comandante');
+await page.waitForTimeout(650);
+await page.screenshot({ path: 'output/mission-report.png', fullPage: true });
+await page.click('#continue-report-btn');
+await page.waitForTimeout(50);
+expect((await state()).mode === 'upgrade', 'El informe no conduce a la selección de mejora');
 expect(await page.locator('.upgrade-card').count() === 3, 'Deben ofrecerse tres mejoras');
 await page.waitForTimeout(650);
 await page.screenshot({ path: 'output/upgrades.png', fullPage: true });

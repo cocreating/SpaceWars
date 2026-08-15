@@ -23,6 +23,7 @@ await page.screenshot({ path: 'output/saves-empty.png', fullPage: true });
 await page.click('#close-saves-btn');
 
 await page.click('#start-btn');
+await page.click('#launch-run-btn');
 await page.waitForTimeout(100);
 await page.evaluate(() => {
   const g = window.__spacewars;

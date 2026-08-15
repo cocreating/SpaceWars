@@ -2,6 +2,8 @@
 
 Este documento fija la siguiente evolución aprobada para SpaceWars. La implementación debe mantener JavaScript, Canvas 2D y CSS propio, sin React ni frameworks CSS.
 
+**Estado:** fases 1–6 implementadas y verificadas el 16 de agosto de 2026. Los contratos, misión diaria, una sola vida, cosméticos equipables y cooperativo permanecen como ampliaciones futuras.
+
 ## Objetivos
 
 - Convertir el menú en un centro de mando claro y atractivo.

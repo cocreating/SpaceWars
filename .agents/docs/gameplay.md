@@ -23,6 +23,20 @@ Cada sector genera menos enemigos que un arcade de saturación, pero utiliza tá
 
 Los comandantes rotan entre Mantis Void, Corona Hex y Prisma Nulo. Tienen tres fases de salud, control de distancia, órbitas reversibles, ráfagas predictivas, descarga radial y embestida.
 
+Al derrotar al comandante aparece un informe con tiempo, precisión, daño recibido, bajas, cadena máxima y bonificación. Después se ofrece mejora cuando corresponde y finalmente el checkpoint de guardado.
+
+## Modos y dificultad
+
+- **Campaña:** progresión estándar, mejoras y guardados.
+- **Supervivencia:** formaciones mayores y escalado de sector acelerado.
+- **Boss Rush:** solo comandantes, mejora tras cada victoria y recuperación limitada.
+
+Cadete reduce velocidad y daño enemigos y aumenta recuperación. Piloto conserva el balance base. As acelera IA/proyectiles, aumenta el daño enemigo, reduce recuperación y concede mayor puntuación.
+
+## Opciones
+
+Se conservan en `localStorage`: volumen, vibración, partículas, flashes, ayuda de apuntado, disparo automático, indicadores externos, HUD completo/compacto/mínimo y reducción de movimiento.
+
 ## Nave y armamento
 
 La nave comienza con dos cañones. Los haces nacen en las bocas físicas de los pods y convergen suavemente hacia la línea de puntería. El daño determina el tono: rojo, rojo-naranja, dorado, cian y violeta. La mejora de cañón añade un tercer proyectil desde el morro.

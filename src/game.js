@@ -1,6 +1,7 @@
 import { CONFIG, ENEMY_TYPES, TAU, UPGRADES } from './config.js';
 import { AudioSystem } from './audio.js';
 import { clamp, distanceSq, makeBoss, makeEnemy, makeParticle, makePlayer } from './entities.js';
+import { DEFAULT_SETTINGS, DIFFICULTIES } from './preferences.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const normalize = (x, y) => {
@@ -38,6 +39,11 @@ export class SpaceWarsGame {
     this.onMissionComplete = null;
     this.onStartRequest = null;
     this.modalOpen = false;
+    this.settings = { ...DEFAULT_SETTINGS };
+    this.difficulty = DIFFICULTIES.pilot;
+    this.runMode = 'campaign';
+    this.onMissionReport = null;
+    this.pendingMissionReport = null;
     this.stars = [];
     this.nebulae = [];
     this.resize();
@@ -67,6 +73,7 @@ export class SpaceWarsGame {
       const key = event.key.toLowerCase();
       if (['w', 'a', 's', 'd', ' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if ((key === ' ' || key === 'enter') && this.mode === 'menu' && !event.repeat) {
+        event.preventDefault();
         this.keys.delete(key);
         if (this.onStartRequest) this.onStartRequest();
         else this.start();
@@ -113,8 +120,15 @@ export class SpaceWarsGame {
     if (this.stars.length) this.createBackdrop();
   }
 
-  start() {
+  applySettings(settings) {
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    this.audio.volume = this.settings.masterVolume;
+  }
+
+  start(options = {}) {
     this.audio.init();
+    this.difficulty = DIFFICULTIES[options.difficulty] || this.difficulty || DIFFICULTIES.pilot;
+    this.runMode = ['campaign', 'survival', 'bossrush'].includes(options.runMode) ? options.runMode : (this.runMode || 'campaign');
     this.mode = 'playing';
     this.paused = false;
     this.score = 0;
@@ -122,6 +136,14 @@ export class SpaceWarsGame {
     this.wave = 1;
     this.combo = 1;
     this.comboTimer = 0;
+    this.maxCombo = 1;
+    this.missionStartedAt = this.elapsed;
+    this.missionShots = 0;
+    this.missionHits = 0;
+    this.missionDamageTaken = 0;
+    this.missionStartKills = 0;
+    this.lastBossName = '';
+    this.pendingMissionReport = null;
     this.player = makePlayer(this.width / 2, this.height * 0.65, CONFIG.player);
     this.enemies = [];
     this.bullets = [];
@@ -146,6 +168,8 @@ export class SpaceWarsGame {
     const p = this.player;
     return {
       version: 1,
+      difficulty: this.difficulty.id,
+      runMode: this.runMode,
       wave: this.wave,
       score: Math.round(this.score),
       kills: this.kills,
@@ -162,7 +186,7 @@ export class SpaceWarsGame {
 
   loadSave(data) {
     if (!data || typeof data !== 'object') return false;
-    this.start();
+    this.start({ difficulty: data.difficulty, runMode: data.runMode });
     const number = (value, fallback, min = -Infinity, max = Infinity) => Number.isFinite(Number(value)) ? clamp(Number(value), min, max) : fallback;
     this.wave = Math.round(number(data.wave, 1, 1, 999));
     this.score = Math.round(number(data.score, 0, 0));
@@ -195,7 +219,11 @@ export class SpaceWarsGame {
     return true;
   }
 
-  getWaveTarget() { return 3 + Math.ceil(this.wave * 1.2) + Math.floor(this.wave / 5); }
+  getWaveTarget() {
+    if (this.runMode === 'bossrush') return 0;
+    const base = 3 + Math.ceil(this.wave * 1.2) + Math.floor(this.wave / 5);
+    return this.runMode === 'survival' ? Math.ceil(base * 1.25) : base;
+  }
 
   chooseUpgrades() {
     const pool = [...UPGRADES];
@@ -220,8 +248,15 @@ export class SpaceWarsGame {
     this.bossTimer = 0.8;
     this.waveTransition = 0;
     this.waveBanner = 2.2;
-    this.player.health = Math.min(this.player.maxHealth, this.player.health + 12);
-    this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 24);
+    const recovery = this.difficulty.recovery * (this.runMode === 'bossrush' ? 0.55 : 1);
+    this.player.health = Math.min(this.player.maxHealth, this.player.health + 12 * recovery);
+    this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 24 * recovery);
+    this.missionStartedAt = this.elapsed;
+    this.missionShots = 0;
+    this.missionHits = 0;
+    this.missionDamageTaken = 0;
+    this.missionStartKills = this.kills;
+    this.maxCombo = this.combo;
     this.mode = 'checkpoint';
     this.updateHud();
     if (this.activeSaveSlot !== null) this.onCheckpoint?.(this.getSaveData());
@@ -301,12 +336,20 @@ export class SpaceWarsGame {
     if (side === 1) { x = this.width + margin; y = rand(60, this.height - 60); }
     if (side === 2) { x = rand(60, this.width - 60); y = this.height + margin; }
     if (side === 3) { x = -margin; y = rand(60, this.height - 60); }
-    this.enemies.push(makeEnemy(type, x, y, this.wave));
+    const scalingWave = this.runMode === 'survival' ? this.wave + Math.floor(this.wave * 0.4) : this.wave;
+    const enemy = makeEnemy(type, x, y, scalingWave);
+    enemy.speed *= this.difficulty.enemySpeed;
+    enemy.damage *= this.difficulty.enemyDamage;
+    enemy.score *= this.difficulty.score;
+    this.enemies.push(enemy);
     this.spawned++;
   }
 
   spawnBoss() {
     const boss = makeBoss(this.wave, this.width / 2, -65);
+    boss.speed *= this.difficulty.enemySpeed;
+    boss.damage *= this.difficulty.enemyDamage;
+    boss.score *= this.difficulty.score;
     this.enemies.push(boss);
     this.bossSpawned = true;
     this.bossTimer = 0;
@@ -346,6 +389,7 @@ export class SpaceWarsGame {
         radius: 5, damage: p.damage, life: 1.15, pierce: p.pierce, hit: new Set(),
         color: laser.color, coreColor: laser.core, powerLevel: laser.level,
       });
+      this.missionShots++;
     }
     this.audio.shot();
     p.vx -= Math.cos(p.angle) * 7;
@@ -372,7 +416,20 @@ export class SpaceWarsGame {
     const brake = this.keys.has('x') || this.keys.has('arrowdown');
     p.bank += (turn * 0.85 - p.bank) * Math.min(1, dt * 7);
     if (turn) p.angle += turn * CONFIG.player.turnSpeed * dt;
-    else if (this.pointer.active) p.angle = Math.atan2(this.pointer.y - p.y, this.pointer.x - p.x);
+    else if (this.pointer.active) {
+      const pointerAngle = Math.atan2(this.pointer.y - p.y, this.pointer.x - p.x);
+      let assistedAngle = pointerAngle;
+      if (this.settings.aimAssist > 0 && this.enemies.length) {
+        let closestDifference = Infinity;
+        for (const enemy of this.enemies) {
+          const targetAngle = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+          const difference = Math.atan2(Math.sin(targetAngle - pointerAngle), Math.cos(targetAngle - pointerAngle));
+          if (Math.abs(difference) < Math.abs(closestDifference)) closestDifference = difference;
+        }
+        if (Math.abs(closestDifference) < 0.32) assistedAngle += closestDifference * this.settings.aimAssist;
+      }
+      p.angle = assistedAngle;
+    }
     if (thrust) {
       if (!p.thrusting) {
         p.vx += Math.cos(p.angle) * CONFIG.player.launchBoost;
@@ -407,7 +464,7 @@ export class SpaceWarsGame {
       p.energy = Math.max(0, p.energy - CONFIG.player.shieldDrain * dt);
       if (p.energy <= 0.5) p.shieldActive = false;
     }
-    if (this.pointer.down || this.keys.has(' ')) this.fire();
+    if (this.pointer.down || this.keys.has(' ') || (this.settings.autoFire && this.enemies.length > 0)) this.fire();
     p.trail.unshift({ x: p.x, y: p.y, angle: p.angle, life: p.dashTimer > 0 ? 0.62 : thrust ? 0.66 : 0.14 });
     if (p.trail.length > 45) p.trail.pop();
     for (const ghost of p.trail) ghost.life -= dt;
@@ -497,7 +554,8 @@ export class SpaceWarsGame {
         if (enemy.shootTimer <= 0 && dist < 650) {
           const shotTime = dist / 320;
           const shotDir = normalize(p.x + p.vx * shotTime - enemy.x, p.y + p.vy * shotTime - enemy.y);
-          this.enemyBullets.push({ x: enemy.x, y: enemy.y, px: enemy.x, py: enemy.y, vx: shotDir.x * 320, vy: shotDir.y * 320, radius: 5, damage: enemy.damage, life: 3.2 });
+          const projectileSpeed = 320 * this.difficulty.projectileSpeed;
+          this.enemyBullets.push({ x: enemy.x, y: enemy.y, px: enemy.x, py: enemy.y, vx: shotDir.x * projectileSpeed, vy: shotDir.y * projectileSpeed, radius: 5, damage: enemy.damage, life: 3.2 });
           enemy.shootTimer = rand(1.5, 2.15);
         }
       } else if (enemy.type === 'scout') {
@@ -561,7 +619,7 @@ export class SpaceWarsGame {
     }
 
     if (boss.shootTimer <= 0 && dist < 760) {
-      const projectileSpeed = 285 + stage * 22;
+      const projectileSpeed = (285 + stage * 22) * this.difficulty.projectileSpeed;
       const shotTime = dist / projectileSpeed;
       const aim = normalize(player.x + player.vx * shotTime - boss.x, player.y + player.vy * shotTime - boss.y);
       const baseAngle = Math.atan2(aim.y, aim.x);
@@ -578,7 +636,8 @@ export class SpaceWarsGame {
       const burstCount = 8 + stage * 2;
       for (let i = 0; i < burstCount; i++) {
         const angle = i / burstCount * TAU + boss.phase;
-        this.enemyBullets.push({ x: boss.x, y: boss.y, px: boss.x, py: boss.y, vx: Math.cos(angle) * 220, vy: Math.sin(angle) * 220, radius: 4.5, damage: boss.damage * 0.72, life: 4, color: boss.color });
+        const radialSpeed = 220 * this.difficulty.projectileSpeed;
+        this.enemyBullets.push({ x: boss.x, y: boss.y, px: boss.x, py: boss.y, vx: Math.cos(angle) * radialSpeed, vy: Math.sin(angle) * radialSpeed, radius: 4.5, damage: boss.damage * 0.72, life: 4, color: boss.color });
       }
       boss.orbit *= -1;
       boss.dashTimer = stage === 3 ? 0.42 : 0.24;
@@ -617,6 +676,7 @@ export class SpaceWarsGame {
         const rr = bullet.radius + enemy.radius;
         if (distanceSq(bullet, enemy) < rr * rr) {
           bullet.hit.add(enemy.id);
+          this.missionHits++;
           enemy.hp -= bullet.damage; enemy.hit = 0.12;
           this.burst(enemy.x, enemy.y, enemy.color, 4);
           if (enemy.hp <= 0) this.destroyEnemy(enemy);
@@ -681,11 +741,41 @@ export class SpaceWarsGame {
         this.waveTransition += dt;
         if (this.waveTransition > 1.25) {
           this.waveTransition = -999;
-          if (this.wave % CONFIG.upgradeEvery === 0) this.chooseUpgrades();
-          else this.beginNextWave();
+          this.finishMission();
         }
       }
     }
+  }
+
+  finishMission() {
+    const accuracy = this.missionShots > 0 ? this.missionHits / this.missionShots : 0;
+    const time = Math.max(1, this.elapsed - this.missionStartedAt);
+    const speedBonus = Math.max(0, 1 - time / (85 + this.wave * 8));
+    const bonus = Math.round((300 + this.wave * 95) * this.difficulty.score * (0.55 + accuracy * 0.3 + speedBonus * 0.15));
+    this.score += bonus;
+    this.pendingMissionReport = {
+      sector: this.wave,
+      time,
+      accuracy,
+      damageTaken: this.missionDamageTaken,
+      kills: this.kills - this.missionStartKills,
+      maxCombo: this.maxCombo,
+      boss: this.lastBossName || 'COMANDANTE',
+      bonus,
+      difficulty: this.difficulty.name,
+      runMode: this.runMode,
+    };
+    this.mode = 'report';
+    this.pointer.down = false;
+    if (this.onMissionReport) this.onMissionReport(this.pendingMissionReport);
+    else this.continueAfterMissionReport();
+  }
+
+  continueAfterMissionReport() {
+    if (this.mode !== 'report') return;
+    this.pendingMissionReport = null;
+    if (this.runMode === 'bossrush' || this.wave % CONFIG.upgradeEvery === 0) this.chooseUpgrades();
+    else this.beginNextWave();
   }
 
   destroyEnemy(enemy) {
@@ -693,8 +783,10 @@ export class SpaceWarsGame {
     if (index === -1) return;
     this.enemies.splice(index, 1);
     if (enemy.boss) this.bossDefeated = true;
+    if (enemy.boss) this.lastBossName = enemy.bossName;
     this.kills++;
     this.combo = Math.min(8, this.combo + 0.25);
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = CONFIG.comboWindow;
     this.score += Math.round(enemy.score * this.combo);
     this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + (enemy.boss ? 28 : 3));
@@ -713,6 +805,7 @@ export class SpaceWarsGame {
       p.energy = Math.max(0, p.energy - amount * 1.4);
       this.rings.push({ x: p.x, y: p.y, radius: 29, maxRadius: 62, life: 0.24, maxLife: 0.24, color: '#9ffcff' });
     }
+    this.missionDamageTaken += amount;
     p.health -= amount;
     p.invulnerable = 0.65;
     this.combo = 1;
@@ -737,7 +830,8 @@ export class SpaceWarsGame {
   }
 
   burst(x, y, color, count) {
-    for (let i = 0; i < count; i++) this.particles.push(makeParticle(x, y, color));
+    const adjustedCount = Math.max(1, Math.round(count * this.settings.particles));
+    for (let i = 0; i < adjustedCount; i++) this.particles.push(makeParticle(x, y, color));
   }
 
   updateHud() {
@@ -772,21 +866,23 @@ export class SpaceWarsGame {
     ctx.save();
     ctx.clearRect(0, 0, this.width, this.height);
     this.drawBackdrop(ctx);
-    const shakeX = this.shake ? rand(-this.shake, this.shake) : 0;
-    const shakeY = this.shake ? rand(-this.shake, this.shake) : 0;
+    const shakeAmount = this.settings.reducedMotion ? 0 : this.shake * this.settings.shake;
+    const shakeX = shakeAmount ? rand(-shakeAmount, shakeAmount) : 0;
+    const shakeY = shakeAmount ? rand(-shakeAmount, shakeAmount) : 0;
     ctx.translate(shakeX, shakeY);
     if (this.player) {
       this.drawPickups(ctx);
       this.drawProjectiles(ctx);
       this.drawEnemies(ctx);
+      this.drawOffscreenIndicators(ctx);
       this.drawParticles(ctx);
       this.drawPlayer(ctx);
       this.drawRings(ctx);
       if (this.waveBanner > 0) this.drawWaveBanner(ctx);
     }
     ctx.restore();
-    if (this.flash > 0) {
-      ctx.fillStyle = `rgba(125, 245, 255, ${this.flash * 0.22})`;
+    if (this.flash > 0 && this.settings.flashes > 0) {
+      ctx.fillStyle = `rgba(125, 245, 255, ${this.flash * 0.22 * this.settings.flashes})`;
       ctx.fillRect(0, 0, this.width, this.height);
     }
   }
@@ -1004,6 +1100,21 @@ export class SpaceWarsGame {
     }
   }
 
+  drawOffscreenIndicators(ctx) {
+    if (!this.settings.offscreenIndicators || !this.player) return;
+    const margin = 24;
+    for (const enemy of this.enemies) {
+      if (enemy.x >= margin && enemy.x <= this.width - margin && enemy.y >= margin && enemy.y <= this.height - margin) continue;
+      const angle = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+      const x = clamp(enemy.x, margin, this.width - margin);
+      const y = clamp(enemy.y, margin, this.height - margin);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+      ctx.strokeStyle = enemy.color; ctx.fillStyle = `${enemy.color}33`; ctx.shadowColor = enemy.color; ctx.shadowBlur = 10; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   drawBoss(ctx, boss) {
     const pulse = 0.72 + Math.sin(this.elapsed * 7 + boss.phase) * 0.22;
     const health = Math.max(0, boss.hp / boss.maxHp);
@@ -1129,6 +1240,10 @@ export class SpaceWarsGame {
     return JSON.stringify({
       coordinates: 'origin top-left; +x right; +y down; units are CSS pixels',
       mode: this.mode,
+      runMode: this.runMode,
+      difficulty: this.difficulty?.id,
+      settings: { hudMode: this.settings.hudMode, autoFire: this.settings.autoFire, aimAssist: this.settings.aimAssist },
+      missionReport: this.pendingMissionReport ? { ...this.pendingMissionReport, time: +this.pendingMissionReport.time.toFixed(1), accuracy: +this.pendingMissionReport.accuracy.toFixed(3), damageTaken: Math.round(this.pendingMissionReport.damageTaken) } : null,
       arena: { width: this.width, height: this.height },
       player: p ? { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), angle: +p.angle.toFixed(2), health: Math.round(p.health), maxHealth: p.maxHealth, energy: Math.round(p.energy), cannons: p.projectiles, shieldActive: p.shieldActive, thrusting: p.thrusting, braking: p.braking, dashCooldown: +p.dashReady.toFixed(2), invulnerable: +p.invulnerable.toFixed(2) } : null,
       wave: this.wave ?? 0, waveTarget: this.waveTarget ?? 0, spawned: this.spawned ?? 0,

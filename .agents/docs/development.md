@@ -15,8 +15,9 @@ Con el servidor en `http://localhost:5173`:
 npm run build
 node verify-game.mjs
 node verify-saves.mjs
+node verify-menus.mjs
 ```
 
-`verify-game.mjs` cubre inicio con Space, vuelo, láseres, combate, habilidades, comandantes, mejoras, checkpoint, game over y reinicio. `verify-saves.mjs` cubre ranuras, guardado manual, checkpoint de misión, autoguardado, recarga, restauración y eliminación.
+`verify-game.mjs` cubre centro de mando, hangar, configuración, inicio con Space, vuelo, láseres, combate, habilidades, comandantes, informe, mejoras, checkpoint, game over y reinicio. `verify-saves.mjs` cubre ranuras, guardado manual, checkpoint de misión, autoguardado, recarga, restauración y eliminación. `verify-menus.mjs` cubre persistencia de opciones, HUD, dificultad As, Boss Rush, pausa y confirmación de abandono.
 
 Las capturas generadas se almacenan en `output/` y no forman parte del repositorio Git.
