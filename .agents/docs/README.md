@@ -22,3 +22,4 @@ npm run preview
 - [gameplay.md](./gameplay.md): controles, combate, sectores y comandantes.
 - [save-system.md](./save-system.md): ranuras, checkpoints y formato persistido.
 - [development.md](./development.md): extensión y verificación del proyecto.
+- [menu-gameplay-roadmap.md](./menu-gameplay-roadmap.md): evolución aprobada de menús, opciones y modos.
