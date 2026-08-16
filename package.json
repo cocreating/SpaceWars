@@ -9,7 +9,7 @@
     "start": "NODE_ENV=production node server/index.js",
     "preview": "npm run start",
     "test:api": "node --test server/api.test.js",
-    "verify": "npm run test:api && node verify-game.mjs && node verify-saves.mjs && node verify-menus.mjs"
+    "verify": "npm run test:api && node verify-game.mjs && node verify-saves.mjs && node verify-menus.mjs && node verify-resilience.mjs"
   },
   "devDependencies": {
     "supertest": "^7.2.2",

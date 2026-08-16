@@ -152,6 +152,7 @@ let optionsReturn = 'menu';
 try {
   await saves.ready;
   profile = await saves.getProfile();
+  if (!saves.remoteAvailable) ui.toast('MODO LOCAL // SINCRONIZACIÓN PENDIENTE');
 } catch (error) {
   profile = { displayName: 'PILOTO', runs: 0, totalKills: 0, bosses: 0, totalScore: 0, bestScore: 0, bestSector: 0, bestCombo: 1 };
   ui.toast('BASE DE DATOS NO DISPONIBLE');
@@ -306,7 +307,7 @@ async function openSaveScreen(mode, returnTo = 'menu') {
           activeSlot = index;
           game.activeSaveSlot = index;
           closeSaveScreen();
-          ui.toast(`PARTIDA GUARDADA // RANURA 0${index + 1}`);
+          ui.toast(`${saves.remoteAvailable ? 'PARTIDA GUARDADA' : 'GUARDADO LOCAL // SINCRONIZACIÓN PENDIENTE'} // RANURA 0${index + 1}`);
         } catch (error) {
           console.error(error);
           ui.toast('ERROR AL GUARDAR LA PARTIDA');
@@ -379,6 +380,7 @@ game.onGameOver = async result => {
     const saved = await saves.submitRun(result);
     profile = { ...profile, bestScore: saved.bestScore, totalScore: profile.totalScore + result.score };
     $('#best-score').textContent = String(saved.bestScore).padStart(6, '0');
+    if (saved.pending) ui.toast('RESULTADO LOCAL // SINCRONIZACIÓN PENDIENTE');
     return saved.bestScore;
   } catch (error) {
     console.error(error);

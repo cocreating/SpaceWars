@@ -1,9 +1,26 @@
 export const STORAGE_KEY = 'spacewars-save-slots-v1';
 export const PLAYER_ID_KEY = 'spacewars-player-id-v1';
 export const MIGRATION_KEY = 'spacewars-sqlite-migrated-v1';
+const PROFILE_KEY = 'spacewars-pilot-profile-v1';
+const PENDING_KEY = 'spacewars-sqlite-pending-v1';
 const SLOT_COUNT = 3;
 
 const emptySlots = () => Array.from({ length: SLOT_COUNT }, () => null);
+const fallbackProfile = () => ({ displayName: 'PILOTO', runs: 0, totalKills: 0, bosses: 0, totalScore: 0, bestScore: 0, bestSector: 0, bestCombo: 1 });
+
+function readJson(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || '') || fallback; } catch { return fallback; }
+}
+
+function readLocalSlots() {
+  const slots = readJson(STORAGE_KEY, []);
+  return emptySlots().map((_, index) => slots[index]?.data ? slots[index] : null);
+}
+
+function readPending() {
+  const pending = readJson(PENDING_KEY, {});
+  return pending && typeof pending === 'object' ? pending : {};
+}
 
 function getPlayerId() {
   let id = localStorage.getItem(PLAYER_ID_KEY);
@@ -17,9 +34,23 @@ function getPlayerId() {
 export class SaveSystem {
   constructor() {
     this.playerId = getPlayerId();
-    this.slots = emptySlots();
-    this.profile = null;
+    this.slots = readLocalSlots();
+    this.profile = { ...fallbackProfile(), ...readJson(PROFILE_KEY, {}) };
+    this.remoteAvailable = false;
     this.ready = this.initialize();
+  }
+
+  persistLocal() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.slots));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(this.profile));
+  }
+
+  updatePending(change) {
+    const pending = { ...readPending(), ...change };
+    Object.entries(pending).forEach(([key, value]) => { if (value == null) delete pending[key]; });
+    if (pending.slots && !Object.keys(pending.slots).length) delete pending.slots;
+    if (Object.keys(pending).length) localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+    else localStorage.removeItem(PENDING_KEY);
   }
 
   async request(path, options = {}) {
@@ -44,11 +75,32 @@ export class SaveSystem {
   }
 
   async initialize() {
-    await this.migrateLocalData();
-    const [slots, profile] = await Promise.all([this.request('/saves'), this.request('/profile')]);
-    this.slots = slots;
-    this.profile = profile;
+    try {
+      await this.migrateLocalData();
+      await this.flushPending();
+      const [slots, profile] = await Promise.all([this.request('/saves'), this.request('/profile')]);
+      this.slots = slots;
+      this.profile = profile;
+      this.remoteAvailable = true;
+      this.persistLocal();
+    } catch (error) {
+      this.remoteAvailable = false;
+      console.warn('SQLite no disponible; usando guardado local.', error);
+    }
     return this;
+  }
+
+  async flushPending() {
+    const pending = readPending();
+    const remainingSlots = { ...(pending.slots || {}) };
+    for (const [slot, operation] of Object.entries(pending.slots || {})) {
+      if (operation.type === 'delete') await this.request(`/saves/${slot}`, { method: 'DELETE' });
+      else await this.request(`/saves/${slot}`, { method: 'PUT', body: JSON.stringify({ data: operation.data }) });
+      delete remainingSlots[slot];
+    }
+    if (pending.profile) await this.request('/profile', { method: 'PUT', body: JSON.stringify(pending.profile) });
+    for (const run of pending.runs || []) await this.request('/runs', { method: 'POST', body: JSON.stringify(run) });
+    this.updatePending({ slots: remainingSlots, profile: null, runs: null });
   }
 
   async migrateLocalData() {
@@ -70,15 +122,45 @@ export class SaveSystem {
 
   async save(slot, data) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) return null;
-    const record = await this.request(`/saves/${slot}`, { method: 'PUT', body: JSON.stringify({ data }) });
+    let record;
+    try {
+      record = await this.request(`/saves/${slot}`, { method: 'PUT', body: JSON.stringify({ data }) });
+      const pending = readPending();
+      if (pending.slots) {
+        delete pending.slots[slot];
+        this.updatePending({ slots: pending.slots });
+      }
+      this.remoteAvailable = true;
+    } catch (error) {
+      record = { version: data.version || 2, savedAt: new Date().toISOString(), data };
+      const pending = readPending();
+      this.updatePending({ slots: { ...(pending.slots || {}), [slot]: { type: 'save', data } } });
+      this.remoteAvailable = false;
+      console.warn('Partida guardada localmente a la espera de SQLite.', error);
+    }
     this.slots[slot] = record;
+    this.persistLocal();
     return record;
   }
 
   async remove(slot) {
     if (!Number.isInteger(slot) || slot < 0 || slot >= SLOT_COUNT) return;
-    await this.request(`/saves/${slot}`, { method: 'DELETE' });
+    try {
+      await this.request(`/saves/${slot}`, { method: 'DELETE' });
+      const pending = readPending();
+      if (pending.slots) {
+        delete pending.slots[slot];
+        this.updatePending({ slots: pending.slots });
+      }
+      this.remoteAvailable = true;
+    } catch (error) {
+      const pending = readPending();
+      this.updatePending({ slots: { ...(pending.slots || {}), [slot]: { type: 'delete' } } });
+      this.remoteAvailable = false;
+      console.warn('Borrado guardado localmente a la espera de SQLite.', error);
+    }
     this.slots[slot] = null;
+    this.persistLocal();
   }
 
   latestIndex() {
@@ -97,14 +179,34 @@ export class SaveSystem {
   }
 
   async saveProfile(profile) {
-    this.profile = await this.request('/profile', { method: 'PUT', body: JSON.stringify(profile) });
+    try {
+      this.profile = await this.request('/profile', { method: 'PUT', body: JSON.stringify(profile) });
+      this.updatePending({ profile: null });
+      this.remoteAvailable = true;
+    } catch (error) {
+      this.profile = { ...this.profile, ...profile };
+      this.updatePending({ profile: this.profile });
+      this.remoteAvailable = false;
+      console.warn('Perfil guardado localmente a la espera de SQLite.', error);
+    }
+    this.persistLocal();
     return { ...this.profile };
   }
 
   async submitRun(run) {
-    const result = await this.request('/runs', { method: 'POST', body: JSON.stringify(run) });
-    if (this.profile) this.profile.bestScore = result.bestScore;
-    return result;
+    try {
+      const result = await this.request('/runs', { method: 'POST', body: JSON.stringify(run) });
+      if (this.profile) this.profile.bestScore = result.bestScore;
+      this.remoteAvailable = true;
+      return result;
+    } catch (error) {
+      const pending = readPending();
+      const runs = [...(pending.runs || []).filter(item => item.clientRunId !== run.clientRunId), run];
+      this.updatePending({ runs });
+      this.remoteAvailable = false;
+      console.warn('Resultado guardado localmente a la espera de SQLite.', error);
+      return { bestScore: Math.max(this.profile?.bestScore || 0, run.score || 0), pending: true };
+    }
   }
 
   leaderboard(mode, difficulty, limit = 20) {
