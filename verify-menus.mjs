@@ -66,7 +66,33 @@ await page.click('#abandon-btn');
 await page.click('#confirm-abandon-btn');
 expect((await state()).mode === 'menu' && await page.locator('#start-screen.visible').isVisible(), 'Confirmar abandono no vuelve al menú');
 
-fs.writeFileSync('output/menu-verification.json', JSON.stringify({ ok: true, errors }, null, 2));
-expect(errors.length === 0, `Errores de consola: ${errors.join(' | ')}`);
+// Si SQLite/API falla justo después del primer informe, Continuar debe avanzar igualmente.
+await page.click('#start-btn');
+await page.check('input[name="run-mode"][value="campaign"]');
+await page.check('input[name="difficulty"][value="pilot"]');
+await page.click('#launch-run-btn');
+await page.evaluate(() => {
+  const game = window.__spacewars;
+  game.wave = 1;
+  game.finishMission();
+  const saves = window.__spacewarsSaves;
+  saves.__readyBeforeFailureTest = saves.ready;
+  saves.ready = Promise.reject(new Error('Fallo SQLite simulado'));
+});
+expect((await state()).mode === 'report', 'No se abrió el primer informe de misión');
+await page.click('#continue-report-btn');
+await page.waitForTimeout(100);
+current = await state();
+expect(current.mode === 'playing' && current.wave === 2, 'Continuar queda bloqueado si SQLite no está disponible');
+expect(await page.locator('#report-screen.visible').count() === 0, 'El primer informe permanece visible tras Continuar');
+await page.evaluate(() => {
+  const saves = window.__spacewarsSaves;
+  saves.ready = saves.__readyBeforeFailureTest;
+  delete saves.__readyBeforeFailureTest;
+});
+
+const unexpectedErrors = errors.filter(error => !error.includes('Fallo SQLite simulado'));
+fs.writeFileSync('output/menu-verification.json', JSON.stringify({ ok: true, errors: unexpectedErrors }, null, 2));
+expect(unexpectedErrors.length === 0, `Errores de consola: ${unexpectedErrors.join(' | ')}`);
 await browser.close();
-console.log('Menu verification passed: persistent options, ranking, HUD, run setup, Ace Boss Rush, pause and abandon confirmation.');
+console.log('Menu verification passed: persistent options, ranking, HUD, run setup, Ace Boss Rush, pause, abandon confirmation and first-report fallback.');

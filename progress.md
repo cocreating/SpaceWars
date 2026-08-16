@@ -61,6 +61,7 @@ Original prompt: Usa este code como base (cambia o refactor lo que no necesites)
 - Añadido `R` para alternar y persistir autofuego, carga desde configuración inicial y pausa, haz más largo con triple capa de glow y formato de guardado v2 con adaptación de cadencia antigua.
 - Verificación final superada: API, build, combate, atajo R, bloqueo/cobertura del asteroide, colisiones, dron defensivo/ofensivo, persistencia del dron y carga desde configuración/pausa. Cliente Playwright estándar y capturas de láser/asteroide/dron revisadas sin errores de consola.
 - Corregido solapamiento entre el botón de pausa y la puntuación: separación ampliada en escritorio y añadido control geométrico de regresión en Playwright.
+- Corregido el bloqueo al pulsar Continuar tras el primer informe cuando SQLite/API no está disponible: la transición ya no queda atrapada en el checkpoint y sigue al sector siguiente con un aviso. La carga manual también informa del fallo en vez de ignorar el clic.
 
 ## Pendiente
 - Posibles extensiones futuras: control táctil, autenticación real y validación autoritativa para un ranking competitivo.

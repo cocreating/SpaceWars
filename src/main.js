@@ -239,15 +239,25 @@ function refreshContinue() {
 }
 
 async function loadSlot(index) {
-  await saves.ready;
-  const record = saves.load(index);
-  if (!record || !game.loadSave(record.data)) return;
-  activeSlot = index;
-  game.activeSaveSlot = index;
-  game.modalOpen = false;
-  ui.showGame();
-  ui.toast(`PARTIDA 0${index + 1} CARGADA`);
-  refreshContinue();
+  try {
+    await saves.ready;
+    const record = saves.load(index);
+    if (!record || !game.loadSave(record.data)) {
+      ui.toast('LA PARTIDA NO SE PUDO CARGAR');
+      return false;
+    }
+    activeSlot = index;
+    game.activeSaveSlot = index;
+    game.modalOpen = false;
+    ui.showGame();
+    ui.toast(`PARTIDA 0${index + 1} CARGADA`);
+    refreshContinue();
+    return true;
+  } catch (error) {
+    console.error(error);
+    ui.toast('ARCHIVO DE PARTIDAS NO DISPONIBLE');
+    return false;
+  }
 }
 
 function closeSaveScreen() {
@@ -268,7 +278,23 @@ function closeSaveScreen() {
 }
 
 async function openSaveScreen(mode, returnTo = 'menu') {
-  await saves.ready;
+  try {
+    await saves.ready;
+  } catch (error) {
+    console.error(error);
+    game.modalOpen = false;
+    if (returnTo === 'checkpoint') game.resumeFromCheckpoint();
+    else if (returnTo === 'pause') ui.showPause();
+    else if (returnTo === 'game') {
+      if (game.mode === 'paused') game.togglePause();
+      ui.showGame();
+    } else if (returnTo === 'new-run') ui.showScreen('#new-run-screen');
+    else ui.showMenu();
+    ui.toast(returnTo === 'checkpoint'
+      ? 'GUARDADO NO DISPONIBLE // CONTINUANDO MISIÓN'
+      : 'ARCHIVO DE PARTIDAS NO DISPONIBLE');
+    return false;
+  }
   saveScreenReturn = returnTo;
   game.modalOpen = true;
   $('#close-saves-btn').textContent = returnTo === 'checkpoint' ? 'CONTINUAR SIN GUARDAR →' : '← VOLVER';
@@ -302,6 +328,7 @@ async function openSaveScreen(mode, returnTo = 'menu') {
     },
   });
   render();
+  return true;
 }
 
 game.onCheckpoint = async data => {
