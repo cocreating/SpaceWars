@@ -54,6 +54,13 @@ Original prompt: Usa este code como base (cambia o refactor lo que no necesites)
 - Pruebas unitarias de API, build y suites de guardados/menús superadas. Corregida la conversión de fechas SQLite al renderizar ranuras.
 - Ranking y edición de piloto validados en navegador y captura revisada; sin errores de consola. Añadido reintento automático único para fallos transitorios y conservación del combo máximo de toda la incursión.
 - Arranque de producción verificado sirviendo tanto la SPA como `/api`; corregida la ruta fallback para Express 5.
+- Nueva iteración solicitada: atajo `R` para autofuego, carga desde inicio/pausa, asteroides de cobertura, dron aliado y láser más largo/lento con sonido renovado.
+- Rebalance inicial aplicado: cadencia base de 0,14 s a 0,24 s, nueva mejora única Dron Centinela, fábrica de asteroides irregulares y síntesis de disparo con barrido láser en dos osciladores.
+- Implementados campos de asteroides cada tres sectores: colisión/rebote con jugador y enemigos, daño por impacto y bloqueo segmentado de proyectiles de ambos bandos.
+- Implementado Dron Centinela persistente: formación lateral autónoma, intercepción prioritaria de proyectiles cercanos y disparo defensivo contra enemigos.
+- Añadido `R` para alternar y persistir autofuego, carga desde configuración inicial y pausa, haz más largo con triple capa de glow y formato de guardado v2 con adaptación de cadencia antigua.
+- Verificación final superada: API, build, combate, atajo R, bloqueo/cobertura del asteroide, colisiones, dron defensivo/ofensivo, persistencia del dron y carga desde configuración/pausa. Cliente Playwright estándar y capturas de láser/asteroide/dron revisadas sin errores de consola.
+- Corregido solapamiento entre el botón de pausa y la puntuación: separación ampliada en escritorio y añadido control geométrico de regresión en Playwright.
 
 ## Pendiente
 - Posibles extensiones futuras: control táctil, autenticación real y validación autoritativa para un ranking competitivo.

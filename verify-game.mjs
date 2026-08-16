@@ -33,19 +33,32 @@ expect(current.mode === 'playing' && current.player.health === 100, 'Inicio de p
 expect(current.playerBullets === 0, 'Space inicia disparando accidentalmente');
 expect(current.waveTarget === 5, 'La primera oleada debe contener cinco enemigos');
 expect(current.player.cannons === 2, 'La nave debe comenzar con doble cañón');
+const hudLayout = await page.evaluate(() => {
+  const pause = document.querySelector('#pause-btn').getBoundingClientRect();
+  const score = document.querySelector('.score-stat').getBoundingClientRect();
+  return { separated: pause.right + 12 <= score.left, pause: { left: pause.left, right: pause.right }, score: { left: score.left, right: score.right } };
+});
+expect(hudLayout.separated, `Pausa y puntuación se solapan: ${JSON.stringify(hudLayout)}`);
+expect(current.settings.autoFire === false, 'El disparo automático debe comenzar desactivado');
+await page.keyboard.press('r');
+expect((await state()).settings.autoFire === true, 'R no activa el disparo automático');
+await page.keyboard.press('r');
+expect((await state()).settings.autoFire === false, 'R no desactiva el disparo automático');
 const initialSalvo = await page.evaluate(() => {
   const g = window.__spacewars;
   g.spawnTimer = 999; g.enemies.length = 0; g.bullets.length = 0; g.waveBanner = 0;
   g.player.x = 640; g.player.y = 468; g.player.angle = -Math.PI / 2; g.player.bank = 0; g.player.damage = 18; g.player.fireTimer = 0;
   g.fire();
-  return g.bullets.map(bullet => ({ x: bullet.x, y: bullet.y, vx: bullet.vx, vy: bullet.vy, color: bullet.color, powerLevel: bullet.powerLevel }));
+  return { fireRate: g.player.fireRate, bullets: g.bullets.map(bullet => ({ x: bullet.x, y: bullet.y, vx: bullet.vx, vy: bullet.vy, color: bullet.color, powerLevel: bullet.powerLevel, beamLength: bullet.beamLength })) };
 });
-expect(initialSalvo.length === 2, 'La salva inicial no genera dos proyectiles');
-expect(Math.abs(initialSalvo[0].x - 619.5) < 0.2 && Math.abs(initialSalvo[1].x - 660.5) < 0.2, 'Los disparos no nacen en las bocas de los cañones laterales');
-expect(initialSalvo.every(bullet => Math.abs(bullet.y - 450.2) < 0.2), 'La posición longitudinal del disparo no coincide con los cañones');
-expect(initialSalvo.every(bullet => Math.abs(bullet.vx / bullet.vy) < 0.035), 'La doble salva sigue teniendo demasiada inclinación');
-expect(initialSalvo[0].vx > 0 && initialSalvo[1].vx < 0, 'Los haces se abren en vez de converger suavemente');
-expect(initialSalvo.every(bullet => bullet.color === '#ff3b56' && bullet.powerLevel === 1), 'El disparo inicial no usa el láser rojizo');
+expect(initialSalvo.bullets.length === 2, 'La salva inicial no genera dos proyectiles');
+expect(initialSalvo.fireRate >= 0.23, 'La cadencia del láser sigue siendo demasiado alta');
+expect(initialSalvo.bullets.every(bullet => bullet.beamLength >= 70), 'El haz del láser no tiene la longitud ampliada');
+expect(Math.abs(initialSalvo.bullets[0].x - 619.5) < 0.2 && Math.abs(initialSalvo.bullets[1].x - 660.5) < 0.2, 'Los disparos no nacen en las bocas de los cañones laterales');
+expect(initialSalvo.bullets.every(bullet => Math.abs(bullet.y - 450.2) < 0.2), 'La posición longitudinal del disparo no coincide con los cañones');
+expect(initialSalvo.bullets.every(bullet => Math.abs(bullet.vx / bullet.vy) < 0.035), 'La doble salva sigue teniendo demasiada inclinación');
+expect(initialSalvo.bullets[0].vx > 0 && initialSalvo.bullets[1].vx < 0, 'Los haces se abren en vez de converger suavemente');
+expect(initialSalvo.bullets.every(bullet => bullet.color === '#ff3b56' && bullet.powerLevel === 1), 'El disparo inicial no usa el láser rojizo');
 await page.waitForTimeout(45);
 await page.screenshot({ path: 'output/player-laser-red.png', fullPage: true });
 const upgradedLaser = await page.evaluate(() => {
@@ -133,6 +146,42 @@ await page.waitForTimeout(70);
 current = await state();
 expect(current.player.energy < 95 && current.enemyBullets === 0, 'Nova no consume energía o no limpia proyectiles');
 expect(current.enemies.length === 0, 'Nova no destruye objetivos cercanos');
+
+const coverSystems = await page.evaluate(() => {
+  const g = window.__spacewars;
+  g.wave = 3; g.createAsteroidField();
+  const asteroid = g.asteroids[0];
+  g.player.x = 110; g.player.y = 610; g.player.vx = 0; g.player.vy = 0; g.player.health = 100; g.player.invulnerable = 0;
+  g.enemyBullets = [{ x: asteroid.x - asteroid.radius - 45, y: asteroid.y, px: 0, py: 0, vx: 620, vy: 0, radius: 5, damage: 20, life: 2 }];
+  g.updateProjectiles(0.2);
+  const blockedLaser = g.enemyBullets.length === 0;
+
+  g.enemies.length = 0; g.spawnEnemy();
+  const enemy = g.enemies[0]; enemy.x = asteroid.x - asteroid.radius - enemy.radius + 2; enemy.y = asteroid.y; enemy.vx = 180; enemy.vy = 0;
+  g.updateAsteroids(0);
+  const enemyBounced = enemy.vx < 0 && Math.hypot(enemy.x - asteroid.x, enemy.y - asteroid.y) >= enemy.radius + asteroid.radius;
+
+  g.player.x = asteroid.x; g.player.y = asteroid.y + asteroid.radius + g.player.radius - 2; g.player.vx = 0; g.player.vy = -180; g.player.invulnerable = 0;
+  g.updateAsteroids(0);
+  const playerCollided = g.player.health < 100 && g.player.vy > 0;
+
+  g.player.drone = true; g.player.upgrades.push('drone'); g.ensureDrone();
+  g.drone.x = g.player.x + 45; g.drone.y = g.player.y; g.drone.cooldown = 0;
+  const threat = { x: g.player.x + 80, y: g.player.y, px: 0, py: 0, vx: -100, vy: 0, radius: 5, damage: 10, life: 2 };
+  g.enemyBullets = [threat]; g.updateDrone(0.016);
+  const intercepted = threat.life === 0 && Boolean(g.drone.beam);
+  g.enemyBullets.length = 0; g.bullets.length = 0; g.drone.cooldown = 0;
+  enemy.x = g.player.x - 230; enemy.y = g.player.y - 100; enemy.hp = enemy.maxHp; g.updateDrone(0.016);
+  const droneFired = g.bullets.some(bullet => bullet.source === 'drone');
+  g.render();
+  return { asteroidCount: g.asteroids.length, blockedLaser, enemyBounced, playerCollided, intercepted, droneFired };
+});
+expect(coverSystems.asteroidCount === 1, 'El sector especial no genera su asteroide grande');
+expect(coverSystems.blockedLaser, 'El asteroide no bloquea el láser enemigo');
+expect(coverSystems.enemyBounced && coverSystems.playerCollided, 'Naves y enemigos no colisionan correctamente con el asteroide');
+expect(coverSystems.intercepted && coverSystems.droneFired, 'El dron no intercepta ataques o no dispara de forma autónoma');
+await page.screenshot({ path: 'output/asteroid-drone.png', fullPage: true });
+await page.evaluate(() => { const g = window.__spacewars; g.asteroids.length = 0; g.player.drone = false; g.drone = null; g.enemies.length = 0; g.enemyBullets.length = 0; g.bullets.length = 0; });
 
 await page.keyboard.press('p');
 await page.waitForTimeout(30);
@@ -237,4 +286,4 @@ expect(current.mode === 'playing' && current.wave === 1 && current.player.health
 fs.writeFileSync('output/verification.json', JSON.stringify({ ok: true, finalState: current, errors }, null, 2));
 expect(errors.length === 0, `Errores de consola: ${errors.join(' | ')}`);
 await browser.close();
-console.log('Verification passed: titanium ship detail, smart sector boss, tactical AI, twin cannons, durable shield, flight, combat, abilities, upgrades and restart.');
+console.log('Verification passed: laser redesign, auto-fire shortcut, asteroid cover, guardian drone, tactical combat, bosses, upgrades and restart.');

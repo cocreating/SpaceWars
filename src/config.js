@@ -11,7 +11,7 @@ export const CONFIG = {
     friction: 0.975,
     maxHealth: 100,
     maxEnergy: 100,
-    fireRate: 0.14,
+    fireRate: 0.24,
     bulletSpeed: 820,
     damage: 18,
     dashSpeed: 940,
@@ -42,4 +42,5 @@ export const UPGRADES = [
   { id: 'reactor', icon: '◎', name: 'REACTOR DE NOVA', desc: '+30% recarga de núcleo', apply: p => { p.energyRegen *= 1.3; } },
   { id: 'magnet', icon: '⊹', name: 'CAMPO COLECTOR', desc: 'Absorción de energía ampliada', apply: p => { p.magnet += 70; } },
   { id: 'dash', icon: '»', name: 'IMPULSO CUÁNTICO', desc: '-25% recarga de impulso', apply: p => { p.dashCooldown *= 0.75; } },
+  { id: 'drone', icon: '✦', name: 'DRON CENTINELA', desc: 'Escolta autónoma: intercepta ataques y abre fuego', unique: true, apply: p => { p.drone = true; } },
 ];

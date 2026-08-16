@@ -17,7 +17,7 @@ function safeSave(data) {
   const difficulty = DIFFICULTIES.has(data.difficulty) ? data.difficulty : 'pilot';
   const p = data.player;
   return {
-    version: 1,
+    version: integer(data.version, 1, 1, 2),
     difficulty,
     runMode: mode,
     wave: integer(data.wave, 1, 1, 999),
@@ -32,6 +32,7 @@ function safeSave(data) {
       damage: number(p.damage, 18, 1, 9999), bulletSpeed: number(p.bulletSpeed, 780, 100, 3000),
       projectiles: integer(p.projectiles, 2, 1, 3), pierce: integer(p.pierce, 0, 0, 20),
       magnet: number(p.magnet, 115, 0, 2000), dashCooldown: number(p.dashCooldown, 1.8, 0.1, 20),
+      drone: Boolean(p.drone),
       upgrades: Array.isArray(p.upgrades) ? p.upgrades.filter(item => typeof item === 'string').slice(0, 100) : [],
     },
   };
@@ -88,14 +89,14 @@ export function createApp(options = {}) {
   });
 
   const upsertSave = db.prepare(`INSERT INTO save_slots (player_id, slot, version, sector, score, kills, state_json, saved_at)
-    VALUES (?, ?, 1, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (player_id, slot) DO UPDATE SET version = 1, sector = excluded.sector, score = excluded.score,
+    VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (player_id, slot) DO UPDATE SET version = excluded.version, sector = excluded.sector, score = excluded.score,
       kills = excluded.kills, state_json = excluded.state_json, saved_at = CURRENT_TIMESTAMP`);
   app.put('/api/saves/:slot', (req, res) => {
     const slot = integer(req.params.slot, -1, -1, 3);
     const data = safeSave(req.body?.data);
     if (slot < 0 || slot > 2 || !data) return res.status(400).json({ error: 'Partida o ranura no válida' });
-    upsertSave.run(req.playerId, slot, data.wave, data.score, data.kills, JSON.stringify(data));
+    upsertSave.run(req.playerId, slot, data.version, data.wave, data.score, data.kills, JSON.stringify(data));
     const row = db.prepare('SELECT version, state_json, saved_at FROM save_slots WHERE player_id = ? AND slot = ?').get(req.playerId, slot);
     res.json({ version: row.version, savedAt: row.saved_at, data: JSON.parse(row.state_json) });
   });
@@ -153,7 +154,7 @@ export function createApp(options = {}) {
     db.transaction(() => {
       slots.forEach((record, slot) => {
         const data = safeSave(record?.data);
-        if (data) upsertSave.run(req.playerId, slot, data.wave, data.score, data.kills, JSON.stringify(data));
+        if (data) upsertSave.run(req.playerId, slot, data.version, data.wave, data.score, data.kills, JSON.stringify(data));
       });
       db.prepare(`UPDATE players SET runs = MAX(runs, ?), total_kills = MAX(total_kills, ?), bosses = MAX(bosses, ?),
         total_score = MAX(total_score, ?), best_score = MAX(best_score, ?), best_sector = MAX(best_sector, ?),

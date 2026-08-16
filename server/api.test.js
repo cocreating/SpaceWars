@@ -18,11 +18,12 @@ test('requiere una identidad de piloto válida', async () => {
 test('guarda, lista y elimina una ranura', async () => {
   const data = {
     version: 1, difficulty: 'ace', runMode: 'campaign', wave: 4, score: 4321, kills: 18, combo: 2.4,
-    player: { health: 91, maxHealth: 130, energy: 67, maxEnergy: 100, projectiles: 3, damage: 27, upgrades: ['hull', 'twin'] },
+    player: { health: 91, maxHealth: 130, energy: 67, maxEnergy: 100, projectiles: 3, damage: 27, drone: true, upgrades: ['hull', 'twin', 'drone'] },
   };
   const saved = await request(app).put('/api/saves/0').set(headers).send({ data }).expect(200);
   assert.equal(saved.body.data.wave, 4);
   assert.equal(saved.body.data.player.projectiles, 3);
+  assert.equal(saved.body.data.player.drone, true);
 
   const list = await request(app).get('/api/saves').set(headers).expect(200);
   assert.equal(list.body.length, 3);

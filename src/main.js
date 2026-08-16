@@ -259,6 +259,8 @@ function closeSaveScreen() {
   } else if (saveScreenReturn === 'game') {
     if (game.mode === 'paused') game.togglePause();
     ui.showGame();
+  } else if (saveScreenReturn === 'new-run') {
+    ui.showScreen('#new-run-screen');
   } else {
     ui.showMenu();
   }
@@ -339,6 +341,12 @@ function quickStart() {
 }
 
 game.onStartRequest = quickStart;
+game.onAutoFireToggle = enabled => {
+  settings = { ...settings, autoFire: enabled };
+  syncSettingsForm();
+  applySettings();
+  ui.toast(`DISPARO AUTOMÁTICO // ${enabled ? 'ACTIVO' : 'INACTIVO'}`);
+};
 game.onGameOver = async result => {
   try {
     const saved = await saves.submitRun(result);
@@ -375,6 +383,7 @@ function escapeHtml(value) {
 
 $('#start-btn').addEventListener('click', () => ui.showScreen('#new-run-screen'));
 $('#launch-run-btn').addEventListener('click', quickStart);
+$('#new-run-load-btn').addEventListener('click', () => openSaveScreen('load', 'new-run'));
 $('#continue-btn').addEventListener('click', () => loadSlot(saves.latestIndex()));
 $('#hangar-btn').addEventListener('click', showHangar);
 $('#options-btn').addEventListener('click', () => openOptions('menu'));
@@ -407,6 +416,7 @@ $('#save-btn').addEventListener('click', () => {
 
 $('#resume-btn').addEventListener('click', () => game.togglePause());
 $('#pause-save-btn').addEventListener('click', () => openSaveScreen('save', 'pause'));
+$('#pause-load-btn').addEventListener('click', () => openSaveScreen('load', 'pause'));
 $('#pause-options-btn').addEventListener('click', () => openOptions('pause'));
 $('#restart-sector-btn').addEventListener('click', () => {
   const snapshot = game.getSaveData();

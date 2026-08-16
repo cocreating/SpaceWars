@@ -8,6 +8,8 @@ Arcade espacial 2D de alta jugabilidad construido con JavaScript, Vite, Canvas 2
 - Doble cañón inicial con progresión visual del láser y mejora a tridente.
 - Enemigos tácticos con flanqueo, evasión, separación y puntería predictiva.
 - Tres comandantes originales con fases y patrones especiales.
+- Asteroides grandes que sirven como cobertura física contra láseres.
+- Mejora única con dron autónomo de escolta e intercepción.
 - Campaña, Supervivencia y Boss Rush.
 - Dificultades Cadete, Piloto y As.
 - Hangar Titan, archivo del piloto e informe de misión.
@@ -56,6 +58,7 @@ Las pruebas cubren la API SQLite, combate, controles, comandantes, menús, ranki
 | Escudo | `S` |
 | Impulso | `Q` |
 | Nova | `E` |
+| Activar/desactivar disparo automático | `R` |
 | Pausa | `P` |
 | Pantalla completa | `F` |
 

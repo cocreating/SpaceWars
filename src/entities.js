@@ -12,7 +12,23 @@ export function makePlayer(x, y, config) {
     bulletSpeed: config.bulletSpeed, projectiles: 2, pierce: 0, magnet: 95,
     dashCooldown: config.dashCooldown, dashTimer: 0, dashReady: 0, invulnerable: 0,
     shieldActive: false, thrusting: false, braking: false, thrustCharge: 0, bank: 0,
-    trail: [], upgrades: [],
+    drone: false, trail: [], upgrades: [],
+  };
+}
+
+export function makeAsteroid(x, y, radius, seed = 1) {
+  const points = Array.from({ length: 14 }, (_, index) => {
+    const wobble = Math.sin(seed * 7.31 + index * 2.17) * 0.12 + Math.cos(seed * 3.07 + index * 4.11) * 0.07;
+    return radius * (0.88 + wobble);
+  });
+  const craters = Array.from({ length: 5 }, (_, index) => ({
+    angle: (index / 5) * TAU + seed * 0.73,
+    distance: radius * (0.18 + (index % 3) * 0.16),
+    radius: radius * (0.07 + (index % 2) * 0.035),
+  }));
+  return {
+    id: `asteroid-${seed}`, x, y, vx: Math.cos(seed * 1.7) * 4, vy: Math.sin(seed * 2.3) * 3,
+    radius, rotation: seed * 0.91, spin: (seed % 2 ? 1 : -1) * 0.035, points, craters,
   };
 }
 

@@ -21,6 +21,6 @@ node verify-saves.mjs
 node verify-menus.mjs
 ```
 
-`verify-game.mjs` cubre centro de mando, hangar, configuración, inicio con Space, vuelo, láseres, combate, habilidades, comandantes, informe, mejoras, checkpoint, game over y reinicio. `verify-saves.mjs` cubre ranuras, guardado manual, checkpoint de misión, autoguardado, recarga, restauración y eliminación. `verify-menus.mjs` cubre persistencia de opciones, HUD, dificultad As, Boss Rush, pausa y confirmación de abandono.
+`verify-game.mjs` cubre centro de mando, separación del HUD, inicio con Space, atajo de autofuego, vuelo, nuevo láser, asteroides, colisiones, cobertura, Dron Centinela, combate, habilidades, comandantes, informe, mejoras, checkpoint, game over y reinicio. `verify-saves.mjs` cubre ranuras, carga desde configuración y pausa, guardado manual, persistencia del dron, checkpoint de misión, autoguardado, recarga, restauración y eliminación. `verify-menus.mjs` cubre persistencia de opciones, ranking, HUD, dificultad As, Boss Rush, pausa y confirmación de abandono.
 
 Las capturas generadas se almacenan en `output/` y no forman parte del repositorio Git.

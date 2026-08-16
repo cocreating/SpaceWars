@@ -17,7 +17,29 @@ export class AudioSystem {
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now); osc.stop(now + duration);
   }
-  shot() { this.tone(330, 0.05, 'sawtooth', 0.018, 180); }
+  shot() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.095);
+    filter.Q.value = 1.8;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.028 * this.volume, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
+    filter.connect(gain).connect(this.ctx.destination);
+    for (const [frequency, type, detune] of [[1280, 'sawtooth', 0], [1960, 'triangle', 9]]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.detune.value = detune;
+      osc.frequency.setValueAtTime(frequency, now);
+      osc.frequency.exponentialRampToValueAtTime(frequency * 0.24, now + 0.095);
+      osc.connect(filter);
+      osc.start(now); osc.stop(now + 0.11);
+    }
+  }
   hit() { this.tone(110, 0.08, 'square', 0.025, -55); }
   kill() { this.tone(180, 0.13, 'triangle', 0.04, 280); }
   pickup() { this.tone(520, 0.12, 'sine', 0.035, 520); }

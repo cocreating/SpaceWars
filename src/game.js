@@ -1,12 +1,22 @@
 import { CONFIG, ENEMY_TYPES, TAU, UPGRADES } from './config.js';
 import { AudioSystem } from './audio.js';
-import { clamp, distanceSq, makeBoss, makeEnemy, makeParticle, makePlayer } from './entities.js';
+import { clamp, distanceSq, makeAsteroid, makeBoss, makeEnemy, makeParticle, makePlayer } from './entities.js';
 import { DEFAULT_SETTINGS, DIFFICULTIES } from './preferences.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const normalize = (x, y) => {
   const length = Math.hypot(x, y) || 1;
   return { x: x / length, y: y / length };
+};
+
+const segmentHitsCircle = (x1, y1, x2, y2, circle) => {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSq = dx * dx + dy * dy || 1;
+  const t = clamp(((circle.x - x1) * dx + (circle.y - y1) * dy) / lengthSq, 0, 1);
+  const nearestX = x1 + dx * t;
+  const nearestY = y1 + dy * t;
+  return (nearestX - circle.x) ** 2 + (nearestY - circle.y) ** 2 < circle.radius ** 2;
 };
 
 const playerLaserPalette = damage => {
@@ -39,6 +49,7 @@ export class SpaceWarsGame {
     this.onMissionComplete = null;
     this.onStartRequest = null;
     this.onGameOver = null;
+    this.onAutoFireToggle = null;
     this.modalOpen = false;
     this.settings = { ...DEFAULT_SETTINGS };
     this.difficulty = DIFFICULTIES.pilot;
@@ -48,6 +59,8 @@ export class SpaceWarsGame {
     this.runStartedAt = this.elapsed;
     this.stars = [];
     this.nebulae = [];
+    this.asteroids = [];
+    this.drone = null;
     this.resize();
     this.createBackdrop();
     this.bindInputs();
@@ -85,6 +98,11 @@ export class SpaceWarsGame {
       if ((key === 'a' || key === 'd' || key === 'arrowleft' || key === 'arrowright') && !event.repeat) this.pointer.active = false;
       if (key === 'q' && !event.repeat) this.dash();
       if (key === 'e' && !event.repeat) this.nova();
+      if (key === 'r' && !event.repeat && !this.modalOpen && (this.mode === 'playing' || this.mode === 'paused')) {
+        const enabled = !this.settings.autoFire;
+        if (this.onAutoFireToggle) this.onAutoFireToggle(enabled);
+        else this.settings.autoFire = enabled;
+      }
       if (key === 'p' && !event.repeat && !this.modalOpen && (this.mode === 'playing' || this.mode === 'paused')) this.togglePause();
       if (key === 'f' && !event.repeat) this.toggleFullscreen();
     });
@@ -155,6 +173,7 @@ export class SpaceWarsGame {
     this.particles = [];
     this.pickups = [];
     this.rings = [];
+    this.drone = null;
     this.spawned = 0;
     this.waveTarget = this.getWaveTarget();
     this.spawnTimer = 0.45;
@@ -163,6 +182,7 @@ export class SpaceWarsGame {
     this.bossTimer = 0.8;
     this.waveTransition = 0;
     this.waveBanner = 2.2;
+    this.createAsteroidField();
     this.ui.showGame();
     this.updateHud();
   }
@@ -171,7 +191,7 @@ export class SpaceWarsGame {
     if (!this.player) return null;
     const p = this.player;
     return {
-      version: 1,
+      version: 2,
       difficulty: this.difficulty.id,
       runMode: this.runMode,
       wave: this.wave,
@@ -184,7 +204,7 @@ export class SpaceWarsGame {
         energy: p.energy, maxEnergy: p.maxEnergy, energyRegen: p.energyRegen,
         fireRate: p.fireRate, damage: p.damage, bulletSpeed: p.bulletSpeed,
         projectiles: p.projectiles, pierce: p.pierce, magnet: p.magnet,
-        dashCooldown: p.dashCooldown, upgrades: [...p.upgrades],
+        dashCooldown: p.dashCooldown, drone: p.drone, upgrades: [...p.upgrades],
       },
     };
   }
@@ -200,19 +220,22 @@ export class SpaceWarsGame {
     this.runMaxCombo = number(data.runMaxCombo, this.combo, 1, 8);
     const saved = data.player || {};
     const p = this.player;
+    const formatVersion = Math.round(number(data.version, 1, 1, 99));
+    p.upgrades = Array.isArray(saved.upgrades) ? saved.upgrades.filter(value => typeof value === 'string').slice(0, 100) : [];
     p.maxHealth = number(saved.maxHealth, p.maxHealth, 1, 9999);
     p.health = number(saved.health, p.maxHealth, 1, p.maxHealth);
     p.maxEnergy = number(saved.maxEnergy, p.maxEnergy, 1, 9999);
     p.energy = number(saved.energy, p.maxEnergy, 0, p.maxEnergy);
     p.energyRegen = number(saved.energyRegen, p.energyRegen, 0.1, 999);
-    p.fireRate = number(saved.fireRate, p.fireRate, 0.025, 2);
+    const storedFireRate = number(saved.fireRate, p.fireRate, 0.025, 2);
+    p.fireRate = formatVersion >= 2 ? storedFireRate : clamp(storedFireRate * (CONFIG.player.fireRate / 0.14), 0.04, 2);
     p.damage = number(saved.damage, p.damage, 1, 9999);
     p.bulletSpeed = number(saved.bulletSpeed, p.bulletSpeed, 100, 3000);
     p.projectiles = Math.round(number(saved.projectiles, p.projectiles, 1, 3));
     p.pierce = Math.round(number(saved.pierce, p.pierce, 0, 20));
     p.magnet = number(saved.magnet, p.magnet, 20, 1000);
     p.dashCooldown = number(saved.dashCooldown, p.dashCooldown, 0.15, 10);
-    p.upgrades = Array.isArray(saved.upgrades) ? saved.upgrades.filter(value => typeof value === 'string').slice(0, 100) : [];
+    p.drone = Boolean(saved.drone || p.upgrades.includes('drone'));
     this.waveTarget = this.getWaveTarget();
     this.spawned = 0;
     this.spawnTimer = 0.65;
@@ -221,6 +244,8 @@ export class SpaceWarsGame {
     this.bossTimer = 0.8;
     this.waveTransition = 0;
     this.waveBanner = 2.2;
+    this.createAsteroidField();
+    this.ensureDrone();
     this.updateHud();
     return true;
   }
@@ -232,13 +257,14 @@ export class SpaceWarsGame {
   }
 
   chooseUpgrades() {
-    const pool = [...UPGRADES];
+    const pool = UPGRADES.filter(upgrade => !upgrade.unique || !this.player.upgrades.includes(upgrade.id));
     const choices = [];
     while (choices.length < 3 && pool.length) choices.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     this.mode = 'upgrade';
     this.ui.showUpgrades(choices, upgrade => {
       upgrade.apply(this.player);
       this.player.upgrades.push(upgrade.id);
+      this.ensureDrone();
       this.audio.pickup();
       this.beginNextWave();
     });
@@ -254,6 +280,7 @@ export class SpaceWarsGame {
     this.bossTimer = 0.8;
     this.waveTransition = 0;
     this.waveBanner = 2.2;
+    this.createAsteroidField();
     const recovery = this.difficulty.recovery * (this.runMode === 'bossrush' ? 0.55 : 1);
     this.player.health = Math.min(this.player.maxHealth, this.player.health + 12 * recovery);
     this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 24 * recovery);
@@ -365,6 +392,29 @@ export class SpaceWarsGame {
     this.shake = 8;
   }
 
+  createAsteroidField() {
+    this.asteroids = [];
+    if (this.wave < 3 || this.wave % 3 !== 0) return;
+    const count = this.wave >= 9 ? 2 : 1;
+    const layouts = [
+      { x: 0.48, y: 0.4, radius: 78 },
+      { x: 0.72, y: 0.63, radius: 64 },
+    ];
+    for (let index = 0; index < count; index++) {
+      const layout = layouts[index];
+      this.asteroids.push(makeAsteroid(this.width * layout.x, this.height * layout.y, layout.radius + Math.min(14, this.wave), this.wave * 10 + index));
+    }
+  }
+
+  ensureDrone() {
+    if (!this.player?.drone) { this.drone = null; return; }
+    if (this.drone) return;
+    this.drone = {
+      x: this.player.x + 48, y: this.player.y + 20, vx: 0, vy: 0,
+      angle: this.player.angle, radius: 9, cooldown: 0.2, pulse: 0, beam: null,
+    };
+  }
+
   fire() {
     const p = this.player;
     if (p.fireTimer > 0) return;
@@ -394,6 +444,7 @@ export class SpaceWarsGame {
         vx: Math.cos(angle) * p.bulletSpeed, vy: Math.sin(angle) * p.bulletSpeed,
         radius: 5, damage: p.damage, life: 1.15, pierce: p.pierce, hit: new Set(),
         color: laser.color, coreColor: laser.core, powerLevel: laser.level,
+        beamLength: 68 + laser.level * 6, source: 'player',
       });
       this.missionShots++;
     }
@@ -409,6 +460,8 @@ export class SpaceWarsGame {
     this.updatePlayer(dt);
     this.updateSpawning(dt);
     this.updateEnemies(dt);
+    this.updateAsteroids(dt);
+    this.updateDrone(dt);
     this.updateProjectiles(dt);
     this.updateEffects(dt);
     this.updateWave(dt);
@@ -673,10 +726,124 @@ export class SpaceWarsGame {
     }
   }
 
+  resolveAsteroidCollision(entity, asteroid, bounce = 0.42) {
+    const dx = entity.x - asteroid.x;
+    const dy = entity.y - asteroid.y;
+    const distance = Math.hypot(dx, dy) || 0.001;
+    const minimum = entity.radius + asteroid.radius;
+    if (distance >= minimum) return 0;
+    const nx = dx / distance;
+    const ny = dy / distance;
+    entity.x += nx * (minimum - distance + 0.5);
+    entity.y += ny * (minimum - distance + 0.5);
+    const normalSpeed = (entity.vx - asteroid.vx) * nx + (entity.vy - asteroid.vy) * ny;
+    if (normalSpeed < 0) {
+      entity.vx -= (1 + bounce) * normalSpeed * nx;
+      entity.vy -= (1 + bounce) * normalSpeed * ny;
+    }
+    return Math.max(0, -normalSpeed);
+  }
+
+  updateAsteroids(dt) {
+    for (const asteroid of this.asteroids) {
+      asteroid.x += asteroid.vx * dt;
+      asteroid.y += asteroid.vy * dt;
+      asteroid.rotation += asteroid.spin * dt;
+      if (asteroid.x < asteroid.radius || asteroid.x > this.width - asteroid.radius) asteroid.vx *= -1;
+      if (asteroid.y < asteroid.radius || asteroid.y > this.height - asteroid.radius) asteroid.vy *= -1;
+      asteroid.x = clamp(asteroid.x, asteroid.radius, this.width - asteroid.radius);
+      asteroid.y = clamp(asteroid.y, asteroid.radius, this.height - asteroid.radius);
+
+      const playerImpact = this.resolveAsteroidCollision(this.player, asteroid, 0.34);
+      if (playerImpact > 62 && this.player.invulnerable <= 0) {
+        this.damagePlayer(Math.min(22, 4 + playerImpact * 0.045), asteroid.x, asteroid.y);
+        this.ui.toast('IMPACTO // ASTEROIDE');
+      }
+
+      for (const enemy of [...this.enemies]) {
+        const impact = this.resolveAsteroidCollision(enemy, asteroid, enemy.boss ? 0.2 : 0.48);
+        if (impact > 95) {
+          enemy.hp -= Math.min(enemy.boss ? 5 : 18, impact * 0.055);
+          enemy.hit = 0.1;
+          if (enemy.hp <= 0) this.destroyEnemy(enemy);
+        }
+      }
+    }
+  }
+
+  updateDrone(dt) {
+    this.ensureDrone();
+    const drone = this.drone;
+    if (!drone) return;
+    const p = this.player;
+    const sideX = Math.cos(p.angle + Math.PI / 2);
+    const sideY = Math.sin(p.angle + Math.PI / 2);
+    const backX = -Math.cos(p.angle);
+    const backY = -Math.sin(p.angle);
+    const hover = Math.sin(this.elapsed * 2.4) * 5;
+    const targetX = p.x + sideX * (48 + hover) + backX * 15;
+    const targetY = p.y + sideY * (48 + hover) + backY * 15;
+    drone.vx += (targetX - drone.x) * dt * 9;
+    drone.vy += (targetY - drone.y) * dt * 9;
+    drone.vx *= Math.pow(0.82, dt * 60);
+    drone.vy *= Math.pow(0.82, dt * 60);
+    drone.x += drone.vx * dt * 4.2;
+    drone.y += drone.vy * dt * 4.2;
+    for (const asteroid of this.asteroids) this.resolveAsteroidCollision(drone, asteroid, 0.55);
+    drone.cooldown -= dt;
+    drone.pulse = Math.max(0, drone.pulse - dt);
+    if (drone.beam) {
+      drone.beam.life -= dt;
+      if (drone.beam.life <= 0) drone.beam = null;
+    }
+
+    let threat = null;
+    let threatDistance = 240;
+    for (const bullet of this.enemyBullets) {
+      if (bullet.life <= 0) continue;
+      const distance = Math.hypot(bullet.x - p.x, bullet.y - p.y);
+      if (distance < threatDistance) { threat = bullet; threatDistance = distance; }
+    }
+    if (drone.cooldown <= 0 && threat) {
+      threat.life = 0;
+      drone.angle = Math.atan2(threat.y - drone.y, threat.x - drone.x);
+      drone.beam = { x: threat.x, y: threat.y, life: 0.13 };
+      drone.cooldown = 0.48;
+      drone.pulse = 0.2;
+      this.burst(threat.x, threat.y, '#74ffff', 5);
+      return;
+    }
+
+    let target = null;
+    let targetDistance = 520;
+    for (const enemy of this.enemies) {
+      const distance = Math.hypot(enemy.x - drone.x, enemy.y - drone.y);
+      if (distance < targetDistance) { target = enemy; targetDistance = distance; }
+    }
+    if (target) drone.angle = Math.atan2(target.y - drone.y, target.x - drone.x);
+    else drone.angle = p.angle;
+    if (drone.cooldown <= 0 && target) {
+      const speed = 720;
+      this.bullets.push({
+        x: drone.x, y: drone.y, px: drone.x, py: drone.y,
+        vx: Math.cos(drone.angle) * speed, vy: Math.sin(drone.angle) * speed,
+        radius: 3.5, damage: p.damage * 0.42, life: 0.85, pierce: 0, hit: new Set(),
+        color: '#57f4ff', coreColor: '#e5ffff', powerLevel: 1, beamLength: 42, source: 'drone',
+      });
+      drone.cooldown = 0.58;
+      drone.pulse = 0.14;
+    }
+  }
+
   updateProjectiles(dt) {
     for (const bullet of this.bullets) {
       bullet.px = bullet.x; bullet.py = bullet.y;
       bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt; bullet.life -= dt;
+      if (this.asteroids.some(asteroid => segmentHitsCircle(bullet.px, bullet.py, bullet.x, bullet.y, asteroid))) {
+        bullet.life = 0;
+        this.burst(bullet.x, bullet.y, '#a8c0cc', 2);
+        continue;
+      }
       for (const enemy of [...this.enemies]) {
         if (bullet.hit.has(enemy.id)) continue;
         const rr = bullet.radius + enemy.radius;
@@ -693,6 +860,11 @@ export class SpaceWarsGame {
     for (const bullet of this.enemyBullets) {
       bullet.px = bullet.x; bullet.py = bullet.y;
       bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt; bullet.life -= dt;
+      if (this.asteroids.some(asteroid => segmentHitsCircle(bullet.px, bullet.py, bullet.x, bullet.y, asteroid))) {
+        bullet.life = 0;
+        this.burst(bullet.x, bullet.y, '#9aa8b0', 2);
+        continue;
+      }
       const rr = bullet.radius + this.player.radius;
       if (bullet.life > 0 && distanceSq(bullet, this.player) < rr * rr) {
         bullet.life = 0;
@@ -887,9 +1059,11 @@ export class SpaceWarsGame {
     if (this.player) {
       this.drawPickups(ctx);
       this.drawProjectiles(ctx);
+      this.drawAsteroids(ctx);
       this.drawEnemies(ctx);
       this.drawOffscreenIndicators(ctx);
       this.drawParticles(ctx);
+      this.drawDrone(ctx);
       this.drawPlayer(ctx);
       this.drawRings(ctx);
       if (this.waveBanner > 0) this.drawWaveBanner(ctx);
@@ -924,6 +1098,67 @@ export class SpaceWarsGame {
     const oy = this.player ? (-this.player.y * 0.025) % grid : 0;
     for (let x = ox; x < this.width; x += grid) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.height); ctx.stroke(); }
     for (let y = oy; y < this.height; y += grid) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.width, y); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  drawAsteroids(ctx) {
+    for (const asteroid of this.asteroids) {
+      ctx.save();
+      ctx.translate(asteroid.x, asteroid.y);
+      ctx.rotate(asteroid.rotation);
+      ctx.shadowColor = '#8fb8c9';
+      ctx.shadowBlur = 18;
+      const rock = ctx.createRadialGradient(-asteroid.radius * 0.28, -asteroid.radius * 0.32, asteroid.radius * 0.08, 0, 0, asteroid.radius);
+      rock.addColorStop(0, '#a9b5ba');
+      rock.addColorStop(0.32, '#59666d');
+      rock.addColorStop(0.72, '#27333b');
+      rock.addColorStop(1, '#111a21');
+      ctx.fillStyle = rock;
+      ctx.strokeStyle = 'rgba(185, 225, 235, .62)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      asteroid.points.forEach((radius, index) => {
+        const angle = index / asteroid.points.length * TAU;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      for (const crater of asteroid.craters) {
+        const x = Math.cos(crater.angle) * crater.distance;
+        const y = Math.sin(crater.angle) * crater.distance;
+        const craterFill = ctx.createRadialGradient(x - crater.radius * .25, y - crater.radius * .25, 1, x, y, crater.radius);
+        craterFill.addColorStop(0, 'rgba(10, 17, 22, .8)');
+        craterFill.addColorStop(.7, 'rgba(34, 45, 52, .72)');
+        craterFill.addColorStop(1, 'rgba(170, 194, 201, .25)');
+        ctx.fillStyle = craterFill;
+        ctx.beginPath(); ctx.ellipse(x, y, crater.radius, crater.radius * .7, crater.angle, 0, TAU); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(112, 233, 255, .22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(0, 0, asteroid.radius + 5, -.7, .45); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawDrone(ctx) {
+    const drone = this.drone;
+    if (!drone) return;
+    if (drone.beam) {
+      ctx.save(); ctx.globalAlpha = Math.min(1, drone.beam.life * 10);
+      ctx.strokeStyle = '#65ffff'; ctx.shadowColor = '#44f7ff'; ctx.shadowBlur = 18; ctx.lineCap = 'round'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(drone.x, drone.y); ctx.lineTo(drone.beam.x, drone.beam.y); ctx.stroke();
+      ctx.strokeStyle = '#efffff'; ctx.shadowBlur = 4; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(drone.x, drone.y); ctx.lineTo(drone.beam.x, drone.beam.y); ctx.stroke(); ctx.restore();
+    }
+    ctx.save(); ctx.translate(drone.x, drone.y); ctx.rotate(drone.angle + Math.PI / 2);
+    const pulse = 0.65 + Math.sin(this.elapsed * 8) * .2;
+    ctx.shadowColor = '#4ff6ff'; ctx.shadowBlur = drone.pulse > 0 ? 24 : 13;
+    ctx.fillStyle = '#263740'; ctx.strokeStyle = '#bffaff'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(10, 5); ctx.lineTo(4, 9); ctx.lineTo(0, 6); ctx.lineTo(-4, 9); ctx.lineTo(-10, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#76ffff'; ctx.globalAlpha = pulse; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(102, 250, 255, .55)';
+    ctx.beginPath(); ctx.arc(0, 0, 14 + Math.sin(this.elapsed * 3) * 1.5, 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
@@ -1204,16 +1439,22 @@ export class SpaceWarsGame {
     for (const b of this.bullets) {
       const color = b.color || '#ff3b56';
       const core = b.coreColor || '#ffd7dc';
-      ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 15; ctx.lineWidth = 4 + (b.powerLevel || 1) * .25;
-      ctx.beginPath(); ctx.moveTo(b.px, b.py); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.strokeStyle = core; ctx.shadowBlur = 4; ctx.lineWidth = 1.25;
-      ctx.beginPath(); ctx.moveTo(b.px, b.py); ctx.lineTo(b.x, b.y); ctx.stroke();
+      const speed = Math.hypot(b.vx, b.vy) || 1;
+      const length = b.beamLength || 58;
+      const tailX = b.x - b.vx / speed * length;
+      const tailY = b.y - b.vy / speed * length;
+      ctx.globalAlpha = .34; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 28; ctx.lineWidth = 10 + (b.powerLevel || 1);
+      ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.globalAlpha = .92; ctx.strokeStyle = color; ctx.shadowBlur = 20; ctx.lineWidth = 4.5 + (b.powerLevel || 1) * .35;
+      ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.strokeStyle = core; ctx.shadowBlur = 6; ctx.lineWidth = 1.35;
+      ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
     for (const b of this.enemyBullets) {
       ctx.strokeStyle = b.color || '#ff688f'; ctx.shadowColor = b.color || '#ff315f'; ctx.shadowBlur = 12; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(b.px, b.py); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
   }
 
   drawParticles(ctx) {
@@ -1259,15 +1500,17 @@ export class SpaceWarsGame {
       settings: { hudMode: this.settings.hudMode, autoFire: this.settings.autoFire, aimAssist: this.settings.aimAssist },
       missionReport: this.pendingMissionReport ? { ...this.pendingMissionReport, time: +this.pendingMissionReport.time.toFixed(1), accuracy: +this.pendingMissionReport.accuracy.toFixed(3), damageTaken: Math.round(this.pendingMissionReport.damageTaken) } : null,
       arena: { width: this.width, height: this.height },
-      player: p ? { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), angle: +p.angle.toFixed(2), health: Math.round(p.health), maxHealth: p.maxHealth, energy: Math.round(p.energy), cannons: p.projectiles, shieldActive: p.shieldActive, thrusting: p.thrusting, braking: p.braking, dashCooldown: +p.dashReady.toFixed(2), invulnerable: +p.invulnerable.toFixed(2) } : null,
+      player: p ? { x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), angle: +p.angle.toFixed(2), health: Math.round(p.health), maxHealth: p.maxHealth, energy: Math.round(p.energy), cannons: p.projectiles, drone: p.drone, shieldActive: p.shieldActive, thrusting: p.thrusting, braking: p.braking, dashCooldown: +p.dashReady.toFixed(2), invulnerable: +p.invulnerable.toFixed(2) } : null,
       wave: this.wave ?? 0, waveTarget: this.waveTarget ?? 0, spawned: this.spawned ?? 0,
       bossSpawned: this.bossSpawned ?? false, bossDefeated: this.bossDefeated ?? false,
       boss: (this.enemies ?? []).find(e => e.boss) ? (() => { const e = this.enemies.find(item => item.boss); return { name: e.bossName, variant: e.variant, intent: e.intent, hp: Math.round(e.hp), maxHp: e.maxHp, x: Math.round(e.x), y: Math.round(e.y) }; })() : null,
       activeSaveSlot: this.activeSaveSlot,
       score: this.score ?? 0, combo: +(this.combo ?? 1).toFixed(2), kills: this.kills ?? 0,
       enemies: (this.enemies ?? []).slice(0, 12).map(e => ({ type: e.type, intent: e.intent, x: Math.round(e.x), y: Math.round(e.y), hp: Math.round(e.hp) })),
+      asteroids: (this.asteroids ?? []).map(asteroid => ({ x: Math.round(asteroid.x), y: Math.round(asteroid.y), radius: asteroid.radius })),
+      drone: this.drone ? { x: Math.round(this.drone.x), y: Math.round(this.drone.y), defending: Boolean(this.drone.beam) } : null,
       playerBullets: this.bullets?.length ?? 0,
-      playerLaser: this.bullets?.[0] ? { color: this.bullets[0].color, powerLevel: this.bullets[0].powerLevel } : null,
+      playerLaser: this.bullets?.[0] ? { color: this.bullets[0].color, powerLevel: this.bullets[0].powerLevel, length: this.bullets[0].beamLength, source: this.bullets[0].source } : null,
       enemyBullets: this.enemyBullets?.length ?? 0, pickups: this.pickups?.length ?? 0,
     });
   }
