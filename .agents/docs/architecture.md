@@ -7,7 +7,9 @@
 - Canvas 2D para toda la escena jugable.
 - CSS propio para menús, HUD y pantallas superpuestas.
 - Web Audio API para efectos procedurales.
-- `localStorage` para las partidas guardadas.
+- Node.js y Express para la API local del juego.
+- SQLite para partidas guardadas, perfil, historial y ranking.
+- `localStorage` para preferencias, identidad local y control de migración.
 
 ## Módulos principales
 
@@ -15,10 +17,13 @@
 - `src/game.js`: bucle, estados, entrada, física, combate, oleadas, jefes y renderizado.
 - `src/entities.js`: fábricas de jugador, enemigos, comandantes y partículas.
 - `src/config.js`: balance inicial, arquetipos y catálogo de mejoras.
-- `src/save-system.js`: acceso seguro a las tres ranuras locales.
-- `src/preferences.js`: opciones persistentes, perfiles de dificultad y archivo del piloto.
+- `src/save-system.js`: cliente asíncrono de persistencia, migración y ranking.
+- `src/preferences.js`: opciones locales y perfiles de dificultad.
 - `src/audio.js`: sintetizador de efectos de juego.
 - `src/style.css`: diseño responsive de interfaz.
+- `server/index.js`: arranque conjunto de Express y Vite.
+- `server/app.js`: API, validación y consultas preparadas.
+- `server/database.js`: conexión SQLite y migraciones versionadas.
 
 ## Estados de juego
 

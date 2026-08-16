@@ -4,12 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "node server/index.js",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0",
-    "verify": "node verify-game.mjs && node verify-saves.mjs && node verify-menus.mjs"
+    "start": "NODE_ENV=production node server/index.js",
+    "preview": "npm run start",
+    "test:api": "node --test server/api.test.js",
+    "verify": "npm run test:api && node verify-game.mjs && node verify-saves.mjs && node verify-menus.mjs"
   },
   "devDependencies": {
+    "supertest": "^7.2.2",
     "vite": "^7.1.1"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "express": "^5.2.1"
   }
 }

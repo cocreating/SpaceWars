@@ -9,10 +9,13 @@
 
 ## Verificación
 
-Con el servidor en `http://localhost:5173`:
+`npm run dev` arranca la API y Vite en `http://localhost:5173`. La base se crea en `data/spacewars.sqlite`; puede cambiarse con `SPACEWARS_DB_PATH`.
+
+Con el servidor activo:
 
 ```bash
 npm run build
+npm run test:api
 node verify-game.mjs
 node verify-saves.mjs
 node verify-menus.mjs

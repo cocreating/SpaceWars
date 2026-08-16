@@ -1,10 +1,10 @@
 import './style.css';
 import { SpaceWarsGame } from './game.js';
 import { SaveSystem } from './save-system.js';
-import { loadProfile, loadSettings, saveProfile, saveSettings } from './preferences.js';
+import { loadSettings, saveSettings } from './preferences.js';
 
 const $ = selector => document.querySelector(selector);
-const screens = ['#start-screen', '#new-run-screen', '#hangar-screen', '#options-screen', '#pause-screen', '#report-screen', '#confirm-screen', '#upgrade-screen', '#gameover-screen', '#save-screen'];
+const screens = ['#start-screen', '#new-run-screen', '#hangar-screen', '#options-screen', '#pause-screen', '#report-screen', '#confirm-screen', '#upgrade-screen', '#gameover-screen', '#save-screen', '#leaderboard-screen'];
 
 const ui = {
   hideScreens() { screens.forEach(id => { $(id).classList.remove('visible'); $(id).classList.add('hidden'); }); },
@@ -96,7 +96,7 @@ const ui = {
       card.className = `save-slot${record ? '' : ' empty'}`;
       card.dataset.slot = index;
       const data = record?.data;
-      const date = record ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' }).format(record.savedAt) : '';
+      const date = record ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(record.savedAt)) : '';
       card.innerHTML = `
         <small>RANURA 0${index + 1}</small>
         <h3>${record ? `SECTOR ${String(data.wave).padStart(2, '0')}` : 'ARCHIVO VACÍO'}</h3>
@@ -144,10 +144,19 @@ const ui = {
 const saves = new SaveSystem();
 const game = new SpaceWarsGame($('#game'), ui);
 let settings = loadSettings();
-let profile = loadProfile();
+let profile;
 let activeSlot = null;
 let saveScreenReturn = 'menu';
 let optionsReturn = 'menu';
+
+try {
+  await saves.ready;
+  profile = await saves.getProfile();
+} catch (error) {
+  profile = { displayName: 'PILOTO', runs: 0, totalKills: 0, bosses: 0, totalScore: 0, bestScore: 0, bestSector: 0, bestCombo: 1 };
+  ui.toast('BASE DE DATOS NO DISPONIBLE');
+  console.error(error);
+}
 
 function applySettings() {
   game.applySettings(settings);
@@ -201,7 +210,10 @@ function closeOptions() {
 
 function updateProfile(partial = {}) {
   profile = { ...profile, ...partial };
-  saveProfile(profile);
+  saves.saveProfile(profile).then(saved => { profile = saved; }).catch(error => {
+    console.error(error);
+    ui.toast('NO SE PUDO ACTUALIZAR EL PERFIL');
+  });
 }
 
 function showHangar() {
@@ -226,7 +238,8 @@ function refreshContinue() {
   $('#saves-btn b').textContent = String(saves.list().filter(Boolean).length).padStart(2, '0');
 }
 
-function loadSlot(index) {
+async function loadSlot(index) {
+  await saves.ready;
   const record = saves.load(index);
   if (!record || !game.loadSave(record.data)) return;
   activeSlot = index;
@@ -252,37 +265,53 @@ function closeSaveScreen() {
   refreshContinue();
 }
 
-function openSaveScreen(mode, returnTo = 'menu') {
+async function openSaveScreen(mode, returnTo = 'menu') {
+  await saves.ready;
   saveScreenReturn = returnTo;
   game.modalOpen = true;
   $('#close-saves-btn').textContent = returnTo === 'checkpoint' ? 'CONTINUAR SIN GUARDAR →' : '← VOLVER';
   const render = () => ui.showSaves(mode, saves.list(), {
-    action(index) {
+    async action(index) {
       if (mode !== 'load') {
-        saves.save(index, game.getSaveData());
-        activeSlot = index;
-        game.activeSaveSlot = index;
-        closeSaveScreen();
-        ui.toast(`PARTIDA GUARDADA // RANURA 0${index + 1}`);
+        try {
+          await saves.save(index, game.getSaveData());
+          activeSlot = index;
+          game.activeSaveSlot = index;
+          closeSaveScreen();
+          ui.toast(`PARTIDA GUARDADA // RANURA 0${index + 1}`);
+        } catch (error) {
+          console.error(error);
+          ui.toast('ERROR AL GUARDAR LA PARTIDA');
+        }
       } else {
-        loadSlot(index);
+        await loadSlot(index);
       }
     },
-    remove(index) {
-      saves.remove(index);
-      if (activeSlot === index) { activeSlot = null; game.activeSaveSlot = null; }
-      refreshContinue();
-      render();
+    async remove(index) {
+      try {
+        await saves.remove(index);
+        if (activeSlot === index) { activeSlot = null; game.activeSaveSlot = null; }
+        refreshContinue();
+        render();
+      } catch (error) {
+        console.error(error);
+        ui.toast('ERROR AL ELIMINAR LA PARTIDA');
+      }
     },
   });
   render();
 }
 
-game.onCheckpoint = data => {
+game.onCheckpoint = async data => {
   if (activeSlot === null) return;
-  saves.save(activeSlot, data);
-  refreshContinue();
-  ui.toast(`AUTOGUARDADO // SECTOR ${String(data.wave).padStart(2, '0')}`);
+  try {
+    await saves.save(activeSlot, data);
+    refreshContinue();
+    ui.toast(`AUTOGUARDADO // SECTOR ${String(data.wave).padStart(2, '0')}`);
+  } catch (error) {
+    console.error(error);
+    ui.toast('ERROR DE AUTOGUARDADO');
+  }
 };
 
 game.onMissionComplete = () => openSaveScreen('checkpoint', 'checkpoint');
@@ -310,6 +339,39 @@ function quickStart() {
 }
 
 game.onStartRequest = quickStart;
+game.onGameOver = async result => {
+  try {
+    const saved = await saves.submitRun(result);
+    profile = { ...profile, bestScore: saved.bestScore, totalScore: profile.totalScore + result.score };
+    $('#best-score').textContent = String(saved.bestScore).padStart(6, '0');
+    return saved.bestScore;
+  } catch (error) {
+    console.error(error);
+    ui.toast('RESULTADO PENDIENTE DE SINCRONIZAR');
+    return Math.max(profile.bestScore || 0, result.score);
+  }
+};
+
+async function openLeaderboard() {
+  ui.showScreen('#leaderboard-screen');
+  $('#pilot-name').value = profile.displayName || 'PILOTO';
+  const body = $('#leaderboard-body');
+  body.innerHTML = '<tr><td colspan="5">CARGANDO TELEMETRÍA…</td></tr>';
+  try {
+    const rows = await saves.leaderboard($('#leaderboard-mode').value, $('#leaderboard-difficulty').value);
+    body.innerHTML = rows.length ? rows.map(row => `<tr><td>${String(row.rank).padStart(2, '0')}</td><td>${escapeHtml(row.displayName)}</td><td>${row.score.toLocaleString('es-ES')}</td><td>${String(row.sector).padStart(2, '0')}</td><td>${row.kills}</td></tr>`).join('')
+      : '<tr><td colspan="5">AÚN NO HAY REGISTROS</td></tr>';
+  } catch (error) {
+    console.error(error);
+    body.innerHTML = '<tr><td colspan="5">NO SE PUDO CARGAR EL RANKING</td></tr>';
+  }
+}
+
+function escapeHtml(value) {
+  const element = document.createElement('span');
+  element.textContent = value;
+  return element.innerHTML;
+}
 
 $('#start-btn').addEventListener('click', () => ui.showScreen('#new-run-screen'));
 $('#launch-run-btn').addEventListener('click', quickStart);
@@ -317,6 +379,20 @@ $('#continue-btn').addEventListener('click', () => loadSlot(saves.latestIndex())
 $('#hangar-btn').addEventListener('click', showHangar);
 $('#options-btn').addEventListener('click', () => openOptions('menu'));
 $('#saves-btn').addEventListener('click', () => openSaveScreen('load', 'menu'));
+$('#leaderboard-btn').addEventListener('click', openLeaderboard);
+$('#leaderboard-mode').addEventListener('change', openLeaderboard);
+$('#leaderboard-difficulty').addEventListener('change', openLeaderboard);
+$('#save-pilot-name').addEventListener('click', async () => {
+  try {
+    profile = await saves.saveProfile({ ...profile, displayName: $('#pilot-name').value });
+    $('#pilot-name').value = profile.displayName;
+    ui.toast('IDENTIFICADOR DE PILOTO ACTUALIZADO');
+    await openLeaderboard();
+  } catch (error) {
+    console.error(error);
+    ui.toast('NO SE PUDO ACTUALIZAR EL PILOTO');
+  }
+});
 $('#close-saves-btn').addEventListener('click', closeSaveScreen);
 $('#restart-btn').addEventListener('click', () => {
   activeSlot = null;
@@ -368,7 +444,7 @@ window.addEventListener('keydown', event => {
   focusable[(current + direction + focusable.length) % focusable.length].focus();
 });
 
-$('#best-score').textContent = String(Number(localStorage.getItem('spacewars-best') || 0)).padStart(6, '0');
+$('#best-score').textContent = String(Number(profile.bestScore || 0)).padStart(6, '0');
 refreshContinue();
 
 window.render_game_to_text = () => game.textState();

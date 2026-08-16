@@ -36,6 +36,7 @@
         <nav class="command-nav" aria-label="Centro de mando">
           <button id="hangar-btn" class="secondary-btn">HANGAR</button>
           <button id="saves-btn" class="secondary-btn">PARTIDAS <b>03</b></button>
+          <button id="leaderboard-btn" class="secondary-btn">RANKING</button>
           <button id="options-btn" class="secondary-btn">OPCIONES</button>
         </nav>
         <div class="controls-grid">
@@ -172,6 +173,24 @@
         <p id="save-screen-copy">Selecciona una ranura para continuar.</p>
         <div id="save-slots" class="save-slots"></div>
         <button id="close-saves-btn" class="secondary-btn">← VOLVER</button>
+      </section>
+
+      <section id="leaderboard-screen" class="screen leaderboard-screen">
+        <div class="eyebrow"><i></i> REGISTROS DE LA FLOTA</div>
+        <h2>RANKING <span>GALÁCTICO</span></h2>
+        <div class="leaderboard-controls">
+          <label><span>PILOTO</span><input id="pilot-name" maxlength="18" autocomplete="nickname" value="PILOTO" /></label>
+          <button id="save-pilot-name" class="secondary-btn">ACTUALIZAR</button>
+          <label><span>MODO</span><select id="leaderboard-mode"><option value="campaign">CAMPAÑA</option><option value="survival">SUPERVIVENCIA</option><option value="bossrush">BOSS RUSH</option></select></label>
+          <label><span>DIFICULTAD</span><select id="leaderboard-difficulty"><option value="cadet">CADETE</option><option value="pilot" selected>PILOTO</option><option value="ace">AS</option></select></label>
+        </div>
+        <div class="leaderboard-table-wrap">
+          <table class="leaderboard-table">
+            <thead><tr><th>#</th><th>PILOTO</th><th>PUNTOS</th><th>SECTOR</th><th>BAJAS</th></tr></thead>
+            <tbody id="leaderboard-body"><tr><td colspan="5">CARGANDO TELEMETRÍA…</td></tr></tbody>
+          </table>
+        </div>
+        <button data-back-menu class="secondary-btn">← CENTRO DE MANDO</button>
       </section>
 
       <button id="pause-btn" class="icon-btn hidden" aria-label="Pausar">Ⅱ</button>

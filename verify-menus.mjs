@@ -32,6 +32,16 @@ await page.selectOption('#setting-hud', 'full');
 await page.uncheck('#setting-autofire');
 await page.click('#close-options-btn');
 
+await page.click('#leaderboard-btn');
+expect(await page.locator('#leaderboard-screen.visible').isVisible(), 'Ranking no abre desde el centro de mando');
+expect(await page.locator('.leaderboard-table').isVisible(), 'Ranking no muestra su tabla');
+await page.fill('#pilot-name', 'NOVA QA');
+await page.click('#save-pilot-name');
+await page.waitForTimeout(100);
+expect(await page.inputValue('#pilot-name') === 'NOVA QA', 'El identificador del piloto no se actualiza');
+await page.screenshot({ path: 'output/ranking.png', fullPage: true });
+await page.click('#leaderboard-screen [data-back-menu]');
+
 await page.click('#start-btn');
 await page.check('input[name="run-mode"][value="bossrush"]');
 await page.check('input[name="difficulty"][value="ace"]');
@@ -59,4 +69,4 @@ expect((await state()).mode === 'menu' && await page.locator('#start-screen.visi
 fs.writeFileSync('output/menu-verification.json', JSON.stringify({ ok: true, errors }, null, 2));
 expect(errors.length === 0, `Errores de consola: ${errors.join(' | ')}`);
 await browser.close();
-console.log('Menu verification passed: persistent options, HUD, run setup, Ace Boss Rush, pause and abandon confirmation.');
+console.log('Menu verification passed: persistent options, ranking, HUD, run setup, Ace Boss Rush, pause and abandon confirmation.');

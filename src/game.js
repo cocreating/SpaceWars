@@ -38,12 +38,14 @@ export class SpaceWarsGame {
     this.onCheckpoint = null;
     this.onMissionComplete = null;
     this.onStartRequest = null;
+    this.onGameOver = null;
     this.modalOpen = false;
     this.settings = { ...DEFAULT_SETTINGS };
     this.difficulty = DIFFICULTIES.pilot;
     this.runMode = 'campaign';
     this.onMissionReport = null;
     this.pendingMissionReport = null;
+    this.runStartedAt = this.elapsed;
     this.stars = [];
     this.nebulae = [];
     this.resize();
@@ -137,6 +139,7 @@ export class SpaceWarsGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.maxCombo = 1;
+    this.runMaxCombo = 1;
     this.missionStartedAt = this.elapsed;
     this.missionShots = 0;
     this.missionHits = 0;
@@ -144,6 +147,7 @@ export class SpaceWarsGame {
     this.missionStartKills = 0;
     this.lastBossName = '';
     this.pendingMissionReport = null;
+    this.runStartedAt = this.elapsed;
     this.player = makePlayer(this.width / 2, this.height * 0.65, CONFIG.player);
     this.enemies = [];
     this.bullets = [];
@@ -174,6 +178,7 @@ export class SpaceWarsGame {
       score: Math.round(this.score),
       kills: this.kills,
       combo: this.combo,
+      runMaxCombo: this.runMaxCombo,
       player: {
         health: p.health, maxHealth: p.maxHealth,
         energy: p.energy, maxEnergy: p.maxEnergy, energyRegen: p.energyRegen,
@@ -192,6 +197,7 @@ export class SpaceWarsGame {
     this.score = Math.round(number(data.score, 0, 0));
     this.kills = Math.round(number(data.kills, 0, 0));
     this.combo = number(data.combo, 1, 1, 8);
+    this.runMaxCombo = number(data.runMaxCombo, this.combo, 1, 8);
     const saved = data.player || {};
     const p = this.player;
     p.maxHealth = number(saved.maxHealth, p.maxHealth, 1, 9999);
@@ -787,6 +793,7 @@ export class SpaceWarsGame {
     this.kills++;
     this.combo = Math.min(8, this.combo + 0.25);
     this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.runMaxCombo = Math.max(this.runMaxCombo, this.combo);
     this.comboTimer = CONFIG.comboWindow;
     this.score += Math.round(enemy.score * this.combo);
     this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + (enemy.boss ? 28 : 3));
@@ -824,9 +831,16 @@ export class SpaceWarsGame {
     this.pointer.down = false;
     this.burst(this.player.x, this.player.y, '#ffffff', 55);
     this.rings.push({ x: this.player.x, y: this.player.y, radius: 10, maxRadius: 520, life: 1.2, maxLife: 1.2, color: '#75f7ff' });
-    const best = Math.max(Number(localStorage.getItem('spacewars-best') || 0), this.score);
-    localStorage.setItem('spacewars-best', best);
-    setTimeout(() => this.ui.showGameOver(this.score, this.wave, this.kills, best), 480);
+    const result = {
+      clientRunId: crypto.randomUUID(), mode: this.runMode, difficulty: this.difficulty.id,
+      score: Math.round(this.score), sector: this.wave, kills: this.kills, bestCombo: this.runMaxCombo,
+      durationMs: Math.max(0, Math.round((this.elapsed - this.runStartedAt) * 1000)),
+    };
+    setTimeout(async () => {
+      let best = result.score;
+      try { best = await this.onGameOver?.(result) ?? best; } catch { /* la pantalla sigue disponible sin red */ }
+      this.ui.showGameOver(result.score, result.sector, result.kills, best);
+    }, 480);
   }
 
   burst(x, y, color, count) {

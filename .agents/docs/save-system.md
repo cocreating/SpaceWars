@@ -2,7 +2,7 @@
 
 ## Comportamiento
 
-Hay tres ranuras persistentes en `localStorage`. Desde el menú se pueden consultar, cargar o eliminar. Durante una incursión también existe guardado manual.
+Hay tres ranuras persistentes en SQLite, asociadas al identificador local del piloto. Desde el menú se pueden consultar, cargar o eliminar. Durante una incursión también existe guardado manual.
 
 Al completar cada misión, el juego prepara el sector siguiente y abre automáticamente el checkpoint. El jugador puede:
 
@@ -20,4 +20,8 @@ Si hay una ranura activa, el cambio de sector también realiza autoguardado ante
 
 Las posiciones, enemigos y proyectiles no se almacenan. Cargar siempre comienza en una situación limpia al principio del sector guardado.
 
-La clave actual es `spacewars-save-slots-v1`. La validación de carga limita números y listas para evitar estados corruptos.
+La API vuelve a validar números, modos, dificultad y listas antes de escribir mediante consultas preparadas. En el primer arranque se importan las claves antiguas `spacewars-save-slots-v1`, `spacewars-best` y `spacewars-pilot-profile-v1`; los originales se conservan y una marca local evita repetir la migración.
+
+## Ranking e historial
+
+Cada game over registra una incursión idempotente con modo, dificultad, puntuación, sector, bajas, combo y duración. El ranking se consulta separadamente por modo y dificultad. El identificador del navegador no es autenticación: la clasificación es funcional para una comunidad de confianza, pero un ranking competitivo requeriría sesiones y validación autoritativa.

@@ -11,7 +11,8 @@ Arcade espacial 2D de alta jugabilidad construido con JavaScript, Vite, Canvas 2
 - Campaña, Supervivencia y Boss Rush.
 - Dificultades Cadete, Piloto y As.
 - Hangar Titan, archivo del piloto e informe de misión.
-- Tres ranuras de guardado, autoguardado y checkpoints entre sectores.
+- Tres ranuras SQLite, autoguardado y checkpoints entre sectores.
+- Historial y ranking por modo y dificultad mediante una API Node/Express.
 - Opciones persistentes de HUD, asistencia y efectos visuales.
 - Navegación mediante teclado y ratón.
 
@@ -31,6 +32,8 @@ npm run build
 npm run preview
 ```
 
+La base de datos se crea automáticamente en `data/spacewars.sqlite`. La ubicación puede cambiarse con `SPACEWARS_DB_PATH=/ruta/spacewars.sqlite`.
+
 ## Verificación
 
 Con el servidor de desarrollo disponible en `http://localhost:5173`:
@@ -39,7 +42,7 @@ Con el servidor de desarrollo disponible en `http://localhost:5173`:
 npm run verify
 ```
 
-Las pruebas cubren combate, controles, comandantes, menús, opciones persistentes, modos de partida, informes y guardados.
+Las pruebas cubren la API SQLite, combate, controles, comandantes, menús, ranking, opciones persistentes, modos de partida, informes y guardados.
 
 ## Controles
 

@@ -47,6 +47,13 @@ Original prompt: Usa este code como base (cambia o refactor lo que no necesites)
 - Añadido informe entre comandante y mejora con tiempo, precisión, daño, bajas, combo y bonificación; `render_game_to_text` expone informe, modo, dificultad y opciones relevantes.
 - Creado hangar Titan con ficha técnica y archivo persistente del piloto. Añadida suite `verify-menus.mjs`.
 - Build y tres suites Playwright superados; cliente estándar validado y capturas de menú, configuración, hangar, opciones, pausa, informe y gameplay revisadas sin errores.
+- Solicitada persistencia SQLite para guardados, historial y ranking compartido.
+- Añadido backend Node/Express con SQLite, migraciones versionadas, consultas preparadas, WAL, validación de payloads y API para perfil, tres ranuras, resultados y ranking filtrado.
+- El cliente migra una vez los guardados, perfil y récord antiguos desde `localStorage` sin borrarlos; preferencias e identidad local permanecen en el navegador.
+- Guardados convertidos a operaciones asíncronas con errores visibles y caché local; añadido ranking por modo/dificultad y nombre editable de piloto.
+- Pruebas unitarias de API, build y suites de guardados/menús superadas. Corregida la conversión de fechas SQLite al renderizar ranuras.
+- Ranking y edición de piloto validados en navegador y captura revisada; sin errores de consola. Añadido reintento automático único para fallos transitorios y conservación del combo máximo de toda la incursión.
+- Arranque de producción verificado sirviendo tanto la SPA como `/api`; corregida la ruta fallback para Express 5.
 
 ## Pendiente
-- Posibles extensiones futuras: control táctil y metaprogresión persistente.
+- Posibles extensiones futuras: control táctil, autenticación real y validación autoritativa para un ranking competitivo.
